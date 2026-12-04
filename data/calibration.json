@@ -1,22 +1,108 @@
 {
-  "_meta": {
-    "source": "https://github.com/JustVugg/colibri (README, read 2026-11-25)",
-    "note": "Decode tok/s measured by the colibri author on specific machines. Where the README does not name the machine precisely, hw_id is our closest guess (see hw_note) or null (no prediction made)."
+ "_meta": {
+  "source": "https://github.com/JustVugg/colibri (README, read 2026-12-04)",
+  "note": "Decode tok/s measured by the colibri author on specific machines. Where the README does not name the machine precisely, hw_id is our closest guess (see hw_note) or null (no prediction made)."
+ },
+ "points": [
+  {
+   "label": "GLM-5.2 744B, 128 GB Ryzen AI Max+ 395 (CPU)",
+   "total_b": 744,
+   "active_b": 40,
+   "hw_id": "ryzen-ai-max-128",
+   "measured_lo": 1.83,
+   "measured_hi": 1.83,
+   "fitted": true
   },
-  "points": [
-    {"label": "GLM-5.2 744B, 128 GB Ryzen AI Max+ 395 (CPU)", "total_b": 744, "active_b": 40, "hw_id": "ryzen-ai-max-128",
-     "measured_lo": 1.83, "measured_hi": 1.83, "engine": "colibri"},
-    {"label": "GLM-5.2 744B, 25 GB laptop, cold cache", "total_b": 744, "active_b": 40, "hw_id": "laptop-32", "ram_override_gb": 19, "cold": true,
-     "hw_note": "laptop with 25 GB RAM; bandwidth and SSD assumed", "measured_lo": 0.05, "measured_hi": 0.1, "engine": "colibri"},
-    {"label": "Qwen3.6-35B-A3B, CPU (machine with Radeon 780M)", "total_b": 35, "active_b": 3, "hw_id": "laptop-32",
-     "hw_note": "assumed DDR5-5600 dual channel laptop", "measured_lo": 6.0, "measured_hi": 6.0, "engine": "colibri"},
-    {"label": "Qwen3.6-35B-A3B, RTX PRO 4000 (CUDA)", "total_b": 35, "active_b": 3, "hw_id": "pc-rtxpro4000",
-     "measured_lo": 105, "measured_hi": 105, "engine": "colibri"},
-    {"label": "DeepSeek V4 Flash 284B, CPU only", "total_b": 284, "active_b": null, "hw_id": null,
-     "hw_note": "machine not specified", "measured_lo": 0.93, "measured_hi": 1.24, "engine": "colibri"},
-    {"label": "GLM-5.2 744B, 6x RTX 5090, all experts resident", "total_b": 744, "active_b": 40, "hw_id": null,
-     "hw_note": "multi-GPU not modelled", "measured_lo": 9.0, "measured_hi": 9.2, "engine": "colibri"},
-    {"label": "Kimi K3 2.8T", "total_b": 2800, "active_b": 104, "hw_id": null,
-     "hw_note": "machine not specified", "measured_lo": 0.106, "measured_hi": 0.106, "engine": "colibri"}
-  ]
+  {
+   "label": "GLM-5.2 744B, 25 GB laptop, cold cache",
+   "total_b": 744,
+   "active_b": 40,
+   "hw_id": "laptop-32",
+   "ram_override_gb": 19,
+   "cold": true,
+   "hw_note": "laptop with 25 GB RAM; bandwidth and SSD assumed",
+   "measured_lo": 0.05,
+   "measured_hi": 0.1
+  },
+  {
+   "label": "Qwen3.6-35B-A3B, CPU, machine A, 10 GB RAM budget",
+   "total_b": 35,
+   "active_b": 3,
+   "hw_id": "colibri-a",
+   "ram_override_gb": 10,
+   "measured_lo": 6.0,
+   "measured_hi": 6.0
+  },
+  {
+   "label": "Qwen3.6-35B-A3B, CPU, machine D (i5-13500)",
+   "total_b": 35,
+   "active_b": 3,
+   "hw_id": "colibri-d-cpu",
+   "hw_note": "memory speed assumed",
+   "measured_lo": 13.9,
+   "measured_hi": 13.9
+  },
+  {
+   "label": "Qwen3.6-35B-A3B, RTX PRO 4000 (CUDA)",
+   "total_b": 35,
+   "active_b": 3,
+   "hw_id": "pc-rtxpro4000",
+   "measured_lo": 104.8,
+   "measured_hi": 104.8
+  },
+  {
+   "label": "DeepSeek V4 Flash 284B, Ryzen 7 5800X, 32 GB",
+   "total_b": 284,
+   "active_b": 13,
+   "hw_id": "r5800x-32",
+   "hw_note": "DDR4-3200 assumed",
+   "measured_lo": 0.93,
+   "measured_hi": 0.93
+  },
+  {
+   "label": "DeepSeek V4 Flash 284B, Ryzen 9 5950X, 63 GB",
+   "total_b": 284,
+   "active_b": 13,
+   "hw_id": "r5950x-64",
+   "hw_note": "DDR4-3200 assumed",
+   "measured_lo": 1.24,
+   "measured_hi": 1.24
+  },
+  {
+   "label": "MiMo-V2.6 Pro 1.02T, CPU, machine A, 54 GB budget",
+   "total_b": 1020,
+   "active_b": 42,
+   "hw_id": "colibri-a",
+   "ram_override_gb": 54,
+   "measured_lo": 0.66,
+   "measured_hi": 0.79
+  },
+  {
+   "label": "Inkling 975B, Ryzen 9 7900 + RTX A6000, 187 GB",
+   "total_b": 975,
+   "active_b": 41,
+   "hw_id": "r7900-a6000",
+   "hw_note": "RAM speed assumed; active params ~41B per Thinking Machines",
+   "measured_lo": 0.25,
+   "measured_hi": 0.25
+  },
+  {
+   "label": "GLM-5.2 744B, 6x RTX 5090, all experts resident",
+   "total_b": 744,
+   "active_b": 40,
+   "hw_id": null,
+   "hw_note": "multi-GPU not modelled",
+   "measured_lo": 9.0,
+   "measured_hi": 9.2
+  },
+  {
+   "label": "Kimi K3 2.8T",
+   "total_b": 2800,
+   "active_b": 104,
+   "hw_id": null,
+   "hw_note": "machine not specified",
+   "measured_lo": 0.106,
+   "measured_hi": 0.106
+  }
+ ]
 }

@@ -13,7 +13,9 @@
 
 export const DEFAULTS = {
   bytesPerParam: 0.56,      // ~Q4_K_M / int4 group-scaled (≈4.5 bit)
-  memEff: 0.6,              // achieved / peak memory bandwidth during decode
+  // achieved / peak memory bandwidth during decode, by machine class.
+  // gpu/unified: 0.6 (common rule of thumb); cpu: 0.35, set from colibri CPU measurements (2026-12-04).
+  memEff: { cpu: 0.35, unified: 0.6, gpu: 0.6 },
   ssdEff: 0.8,              // achieved / peak sequential SSD read (large preads)
   denseFracOfActive: 0.3,   // MoE: share of active params that are dense/shared (read every token)
   skew: 6.5,                // expert hot-set skew (calibrated, see tests/calibrate.mjs)
@@ -67,7 +69,8 @@ export function estimateLocal(model, hw, opts = {}) {
     prevHit = h;
     const denseBytes = denseActive * (p.dense / denseActive || 0);
     const bytes = expertBytes + denseBytes;
-    const sec = bytes / (p.tier.bw_gbs * GB * o.memEff);
+    const eff = typeof o.memEff === "number" ? o.memEff : (o.memEff[p.tier.name === "RAM" && hw.class === "gpu" ? "cpu" : hw.class] ?? 0.6);
+    const sec = bytes / (p.tier.bw_gbs * GB * eff);
     t += sec;
     breakdown.push({ tier: p.tier.name, bytes, sec });
   }

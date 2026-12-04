@@ -36,7 +36,7 @@ All data files can be edited without touching JavaScript. Each one carries its s
 
 ## How the estimates work
 
-- **Generation** (established mechanism): time/token ≈ Σ bytes of active weights read from each memory tier / (bandwidth × 0.6) + overhead.
+- **Generation** (established mechanism): time/token ≈ Σ bytes of active weights read from each memory tier / (bandwidth × efficiency) + overhead. Efficiency is 0.6 for GPU and unified memory and 0.35 for CPU RAM (set from colibri CPU measurements).
 - **MoE + SSD streaming** (speculative): the dense part goes to the fastest memory, experts form a pool. A hot-expert cache holding fraction c of the pool serves `1-(1-c)^skew` of the accesses; skew = 6.5 is fitted to a single measurement (GLM-5.2 on Ryzen AI Max+ 395).
 - **Prompt processing** (speculative): 2 × active params × tokens / effective FLOPS; in SSD mode the SSD-resident pool is also read once per 2048-token prompt chunk.
 - **Electricity**: power × time × price per kWh. Hardware amortization is not included.
@@ -44,7 +44,7 @@ All data files can be edited without touching JavaScript. Each one carries its s
 
 ## Known limitations (v0.x)
 
-- For small MoE models on CPU the engine overestimates speed by about 4–5× (compute and engine overhead are not modelled).
+- CPU machines that also stream experts from SSD are still overestimated by about 1.7–2.6×; one user report (Inkling 975B) is ~9× slower than predicted.
 - FLOPS and power draw in `hardware.json` are estimates; replace them with measurements (`llama-bench`, a wall meter).
 - Quality scores are published scores for AA's setup. Local quantization, sampling settings, chat templates and harness choice can lower them; none of this is modelled. On coding, AA measured a 28–35% drop between the best and worst harness for the same model.
 - No AA benchmark measures faithfulness to provided sources directly; GDP.pdf is used as the closest proxy for summarising tasks.
@@ -55,6 +55,5 @@ All data files can be edited without touching JavaScript. Each one carries its s
 
 - [ ] Hardware amortization (price / years of use) as an optional cost component.
 - [ ] Import your own measurements (`llama-bench` JSON).
-- [ ] A separate CPU calibration (compute term in decode).
 - [ ] Automated data refresh (GitHub Action) where a source offers an API.
 - [ ] Harness comparison for more open-weight models once AA publishes them.

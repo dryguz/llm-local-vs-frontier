@@ -1,4 +1,4 @@
-import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.5";
+import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.6";
 
 // A use case = token profile (drives time & cost) + the quality metric that matters for it.
 // Token profiles are estimates. 5000 words ≈ 6.7k tokens (≈1.33 tokens/word in English).
@@ -53,7 +53,7 @@ const metric = () => METRICS[$("metric").value];
 
 // ---------- controls ----------
 $("asof").textContent = modelsJ._meta.quality_checked;
-for (const h of hardware) $("hw").add(new Option(h.name, h.id));
+for (const h of hardware.filter(h => !h.calibration_only)) $("hw").add(new Option(h.name, h.id));
 for (const [k, m] of Object.entries(METRICS)) $("metric").add(new Option(m.label, k));
 for (const [k, u] of Object.entries(USECASES)) $("usecase").add(new Option(u.label, k));
 $("usecase").add(new Option("Custom (set under More settings)", "custom"));
@@ -285,10 +285,10 @@ function calibration() {
     const e = estimateLocal({ total_b: p.total_b, active_b: p.active_b }, hwById[p.hw_id], { ramOverrideGb: p.ram_override_gb, cold: p.cold });
     const ratio = e.decodeTps / ((p.measured_lo + p.measured_hi) / 2);
     const cls = ratio > 2 || ratio < 0.5 ? "bad" : "";
-    const note = p.hw_id === "ryzen-ai-max-128" ? "calibration point (fitted)" : (p.hw_note ?? "");
+    const note = p.fitted ? "used to fit skew" : p.hw_id === "colibri-d-cpu" ? "used to set CPU efficiency; " + (p.hw_note ?? "") : (p.hw_note ?? "");
     return `<tr><td class="l">${p.label}</td><td>${meas}</td><td>${tps(e.decodeTps)}</td><td class="${cls}">${ratio.toFixed(2)}×</td><td class="l">${note}</td></tr>`;
   }).join("");
-  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Known weakness: for small MoE models on CPU the model overestimates speed by about 4–5×. In that regime compute and engine overhead matter, not only memory bandwidth. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency ${DEFAULTS.memEff}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
+  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Known weaknesses: CPU machines that also stream from SSD are still overestimated by about 1.7–2.6×; the Inkling user report is ~9× slower than predicted (possibly a different configuration). Bandwidth-bound regimes on GPU and unified memory fit within ~20%. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency GPU/unified ${DEFAULTS.memEff.gpu}, CPU ${DEFAULTS.memEff.cpu}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
 }
 
 // ---------- harness comparison (one horizontal bar chart per model, single series → no legend) ----------
