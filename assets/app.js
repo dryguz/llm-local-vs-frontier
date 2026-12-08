@@ -1,4 +1,4 @@
-import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.6";
+import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.7";
 
 // A use case = token profile (drives time & cost) + the quality metric that matters for it.
 // Token profiles are estimates. 5000 words ≈ 6.7k tokens (≈1.33 tokens/word in English).
@@ -44,6 +44,9 @@ const $ = id => document.getElementById(id);
 const [modelsJ, hwJ, calJ, harnessJ] = await Promise.all(
   ["models", "hardware", "calibration", "harness"].map(f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => r.json())));
 const models = modelsJ.models, hardware = hwJ.hardware;
+// verbosity factor: AA output tokens per task relative to the reference (median of AA's chart)
+const VREF = modelsJ._meta.verbosity?.reference_k;
+for (const m of models) m.verbosity = m.output_tokens_k && VREF ? m.output_tokens_k / VREF : null;
 
 // ---------- state ----------
 let fx = { ...FALLBACK_FX }, fxNote = "fallback rates";
@@ -98,7 +101,7 @@ for (const id of ["inTok", "outTok", "reasonTok", "metric"]) $(id).oninput = toC
 $("hw").onchange = () => { syncPower(); render(); };
 $("cur").onchange = () => { syncKwh(); render(); };
 $("kwh").oninput = () => { kwhUSD = +$("kwh").value / fx[cur()]; render(); };
-for (const id of ["mode", "power", "runs", "onlyRunnable"]) $(id).oninput = render;
+for (const id of ["mode", "power", "runs", "onlyRunnable", "verbosity"]) $(id).oninput = render;
 
 // tabs (hash-routed so links and the back button work)
 function showTab() {
@@ -118,7 +121,7 @@ function state() {
     hw, mode: $("mode").value, runs: +$("runs").value,
     // all costs computed in USD, converted only for display
     scen: { inputTokens: +$("inTok").value, outputTokens: +$("outTok").value, reasoningTokens: +$("reasonTok").value,
-            pricePerKWh: kwhUSD, fx: 1 }
+            pricePerKWh: kwhUSD, fx: 1, useVerbosity: $("verbosity").checked }
   };
 }
 
@@ -170,12 +173,12 @@ function table(st, R) {
   const M = metric(), overall = $("metric").value === "overall";
   const cols = [["Model", "name"], ["AA index", "aa"]];
   if (!overall) cols.push([M.short, "q"]);
-  cols.push(["Weights", "type"], ["Params (active)", "params"], ["Q4 size", "size"], ["Local tok/s", "tps"],
+  cols.push(["Weights", "type"], ["Verbosity", "verb"], ["Params (active)", "params"], ["Q4 size", "size"], ["Local tok/s", "tps"],
     ["Local time", "time"], ["Power/run", "cl"], ["API/run", "ca"], ["API/month", "cam"], ["Power/month", "clm"]);
   if (overall && sortKey === "q") sortKey = "aa";
   let data = R.map(({ m, api, loc }) => ({
     m, api, loc,
-    name: m.name, aa: m.aa_index ?? -999, q: M.get(m) ?? -999, type: m.open ? "open" : "frontier",
+    name: m.name, verb: m.verbosity ?? -1, aa: m.aa_index ?? -999, q: M.get(m) ?? -999, type: m.open ? "open" : "frontier",
     params: m.total_b ?? 0, size: loc?.totalBytes ?? 0,
     tps: loc?.ok ? loc.decodeTps : -1, time: loc?.ok ? loc.totalS : Infinity,
     cl: loc?.ok ? loc.cost : Infinity, ca: api.ok ? api.cost : Infinity,
@@ -192,7 +195,7 @@ function table(st, R) {
     const sizeCell = d.m.open ? `<td>${d.loc?.totalBytes ? (d.loc.totalBytes / 1e9).toFixed(0) + " GB" : "—"}</td>` : "";
     return `<tr>
       <td><span class="dot" style="background:${KIND[k].color}"></span>${d.m.name}</td>
-      <td>${q(d.m.aa_index)}</td>${overall ? "" : `<td><b>${q(M.get(d.m))}</b></td>`}<td>${d.m.open ? "open" : "closed"}</td>
+      <td>${q(d.m.aa_index)}</td>${overall ? "" : `<td><b>${q(M.get(d.m))}</b></td>`}<td>${d.m.open ? "open" : "closed"}</td><td>${d.m.verbosity ? "×" + d.m.verbosity.toFixed(1) : "—"}</td>
       <td>${d.m.total_b ? `${d.m.total_b}B (${d.m.active_b}B)` : "—"}</td>
       ${sizeCell}${locCells}
       <td>${d.api.ok ? money(d.api.cost) : "—"}</td>
@@ -265,7 +268,9 @@ function chart(st, R) {
       const extra = p.kind === "local"
         ? `${tps(p.loc.decodeTps)} tok/s · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)})<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? " · streaming from SSD" : ""}`
         : `${Math.round(p.api.inTok)} input tok, ${Math.round(p.api.outTok)} output tok`;
-      tip.innerHTML = `<b>${p.m.name}</b><br>${KIND[p.kind].label}<br>${M.short} ${q(p.y)} · ${money(p.usd)} / run · ${money(p.usd * st.runs)} / month<br>${extra}`;
+      const tk = (p.loc ?? p.api).tokens;
+      const verb = p.m.verbosity ? `reasoning ×${p.m.verbosity.toFixed(2)} (AA verbosity)` : "verbosity unknown (×1)";
+      tip.innerHTML = `<b>${p.m.name}</b><br>${KIND[p.kind].label}<br>${M.short} ${q(p.y)} · ${money(p.usd)} / run · ${money(p.usd * st.runs)} / month<br>${extra}<br>${Math.round(tk.reasoning)} reasoning tok · ${verb}`;
       tip.hidden = false; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 14 + "px";
     };
     el.onmouseleave = () => { tip.hidden = true; };
@@ -319,6 +324,7 @@ function sources() {
     ["AA — AutomationBench-AA", "https://artificialanalysis.ai/evaluations/automationbench-aa"],
     ["AA — GDP.pdf", "https://artificialanalysis.ai/evaluations/gdp-pdf"],
     ["AA — AA-Omniscience v1.1", "https://artificialanalysis.ai/evaluations/omniscience"],
+    ["AA — output tokens per Intelligence Index task (verbosity)", "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index"],
     ["AA — Coding Agent Index, harness comparisons", "https://artificialanalysis.ai/agents/coding-agents"],
     ["AA — Intelligence benchmarking methodology (sampling, harnesses)", "https://artificialanalysis.ai/methodology/intelligence-benchmarking"],
     ["Epoch AI — open-weight models lag", "https://epoch.ai/topics/open-models"],

@@ -2,7 +2,7 @@
  "_meta": {
   "quality_metric": "Artificial Analysis Intelligence Index v5.0.2",
   "quality_source": "https://artificialanalysis.ai/leaderboards/models",
-  "quality_checked": "2026-12-04",
+  "quality_checked": "2026-12-08",
   "price_unit": "USD per 1M tokens, standard tier, short context",
   "note": "Index v5.0.2 is not comparable with v4.x numbers (e.g. April 2026 articles quoting 54-60). Params in billions. token_multiplier: Anthropic says Claude 4.7+ tokenizer yields ~30% more tokens for the same text.",
   "bench_source": {
@@ -13,7 +13,12 @@
    "omniscience": "https://artificialanalysis.ai/evaluations/omniscience (AA-Omniscience v1.1 net score, -100..100)",
    "read": "2026-11-25, values read from the rendered charts"
   },
-  "bench_note": "Per-benchmark values for models added on 2026-12-04 (Amazon Ergo, ERNIE 5.5 Flash Preview, Qwen4 35B A3B) not yet collected; Inkling 2 Small values were captured on 2026-11-25."
+  "verbosity": {
+   "source": "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index (Output Tokens per Task, answer + reasoning), read 2026-12-08",
+   "reference_k": 100.5,
+   "reference_note": "median over the 30 models on AA's chart",
+   "use": "reasoning tokens of a use case are multiplied by output_tokens_k / reference_k; models without data use 1.0"
+  }
  },
  "models": [
   {
@@ -32,7 +37,8 @@
     "automationbench": 76.4,
     "gdppdf": 24.2,
     "omniscience": 67
-   }
+   },
+   "output_tokens_k": 274
   },
   {
    "id": "gpt-6.2-astra",
@@ -50,7 +56,8 @@
     "automationbench": 77.2,
     "gdppdf": 29.8,
     "omniscience": 50
-   }
+   },
+   "output_tokens_k": 41
   },
   {
    "id": "claude-opus-5.5",
@@ -68,7 +75,8 @@
     "automationbench": 69.5,
     "gdppdf": 26.2,
     "omniscience": 48
-   }
+   },
+   "output_tokens_k": 173
   },
   {
    "id": "gpt-6.2-sol",
@@ -86,7 +94,8 @@
     "automationbench": 71.3,
     "gdppdf": 30.0,
     "omniscience": 40
-   }
+   },
+   "output_tokens_k": 40
   },
   {
    "id": "claude-sonnet-5.5",
@@ -104,7 +113,8 @@
     "automationbench": 71.8,
     "gdppdf": 25.8,
     "omniscience": 30
-   }
+   },
+   "output_tokens_k": 285
   },
   {
    "id": "claude-haiku-5.5",
@@ -122,7 +132,8 @@
     "automationbench": null,
     "gdppdf": 20.8,
     "omniscience": 12
-   }
+   },
+   "output_tokens_k": 226
   },
   {
    "id": "kimi-k3.1-pro",
@@ -143,7 +154,8 @@
     "automationbench": 73.3,
     "gdppdf": 31.4,
     "omniscience": 30
-   }
+   },
+   "output_tokens_k": 72
   },
   {
    "id": "tencent-hy4",
@@ -164,7 +176,8 @@
     "automationbench": 65.6,
     "gdppdf": 21.6,
     "omniscience": 5
-   }
+   },
+   "output_tokens_k": 78
   },
   {
    "id": "deepseek-v4.1-flash",
@@ -185,7 +198,8 @@
     "automationbench": 66.6,
     "gdppdf": 17.2,
     "omniscience": 1
-   }
+   },
+   "output_tokens_k": 139
   },
   {
    "id": "glm-5.3",
@@ -206,7 +220,8 @@
     "automationbench": 62.2,
     "gdppdf": 11.2,
     "omniscience": 6
-   }
+   },
+   "output_tokens_k": null
   },
   {
    "id": "mimo-v2.6-pro",
@@ -227,7 +242,8 @@
     "automationbench": 58.6,
     "gdppdf": 19.2,
     "omniscience": -4
-   }
+   },
+   "output_tokens_k": null
   },
   {
    "id": "mistral-large-4",
@@ -248,7 +264,8 @@
     "automationbench": 57.8,
     "gdppdf": 17.6,
     "omniscience": 5
-   }
+   },
+   "output_tokens_k": 82
   },
   {
    "id": "qwen3.8-27b",
@@ -270,7 +287,8 @@
     "automationbench": 48.2,
     "gdppdf": 16.4,
     "omniscience": -6
-   }
+   },
+   "output_tokens_k": null
   },
   {
    "id": "nemotron-3.5-super",
@@ -291,7 +309,8 @@
     "automationbench": 14.8,
     "gdppdf": 8.0,
     "omniscience": -3
-   }
+   },
+   "output_tokens_k": 81
   },
   {
    "id": "qwen3.6-35b-a3b",
@@ -306,7 +325,8 @@
    "price_out": null,
    "token_multiplier": 1.0,
    "price_source": "AA lists it without an index score",
-   "bench": {}
+   "bench": {},
+   "output_tokens_k": null
   },
   {
    "id": "amazon-ergo",
@@ -321,7 +341,14 @@
    "price_out": 3.0,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/amazon-ergo (Amazon Bedrock); released 2026-12-01",
-   "bench": {}
+   "bench": {
+    "frontiercode": 28.8,
+    "terminalbench": 49.0,
+    "automationbench": 69.0,
+    "gdppdf": 16.2,
+    "omniscience": 19
+   },
+   "output_tokens_k": 141
   },
   {
    "id": "ernie-5.5-flash-preview",
@@ -336,7 +363,8 @@
    "price_out": null,
    "token_multiplier": 1.0,
    "price_source": "free preview on OpenRouter, no list price; Apache 2.0 weights released 2026-11-24",
-   "bench": {}
+   "bench": {},
+   "output_tokens_k": null
   },
   {
    "id": "inkling-2-small",
@@ -357,7 +385,8 @@
     "automationbench": 45.6,
     "gdppdf": 25.2,
     "omniscience": 16
-   }
+   },
+   "output_tokens_k": 150
   },
   {
    "id": "qwen4-35b-a3b",
@@ -372,7 +401,36 @@
    "price_out": 0.36,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/qwen4-35b-a3b (Alibaba API); released 2026-12-04. Total params: AA's open-weights list says 35B (matches the model name); the AA model page says 57B.",
-   "bench": {}
+   "bench": {
+    "frontiercode": 16.1,
+    "terminalbench": 21.2,
+    "automationbench": 57.9,
+    "gdppdf": 15.6,
+    "omniscience": 2
+   },
+   "output_tokens_k": 205
+  },
+  {
+   "id": "ling-3.2-flash",
+   "name": "Ling 3.2 Flash",
+   "vendor": "inclusionAI",
+   "open": true,
+   "aa_index": 33,
+   "total_b": 560,
+   "active_b": 25,
+   "colibri": "no",
+   "price_in": null,
+   "price_out": null,
+   "token_multiplier": 1.0,
+   "price_source": "free (rate-limited) on OpenRouter, no list price; MIT weights on https://huggingface.co/inclusionAI/Ling-3.2-flash (AA model page still says proprietary as of 2026-12-07)",
+   "bench": {
+    "frontiercode": 17.4,
+    "terminalbench": 35.4,
+    "automationbench": 64.4,
+    "gdppdf": 24.8,
+    "omniscience": 8
+   },
+   "output_tokens_k": 189
   }
  ]
 }

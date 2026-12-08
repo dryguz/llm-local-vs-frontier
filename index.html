@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local or cloud? Open-weight vs frontier LLMs — quality, time, cost</title>
-<link rel="stylesheet" href="assets/style.css?v=0.6">
+<link rel="stylesheet" href="assets/style.css?v=0.7">
 </head>
 <body>
 <header class="top">
@@ -39,6 +39,7 @@
     <label><span>Input tokens</span><input id="inTok" type="number" min="0" step="100"></label>
     <label><span>Answer tokens</span><input id="outTok" type="number" min="0" step="10"></label>
     <label><span>Reasoning tokens</span><input id="reasonTok" type="number" min="0" step="100"></label>
+    <label class="check"><input id="verbosity" type="checkbox" checked><span>Scale reasoning by model verbosity (AA)</span></label>
     <label><span>Runs / month</span><input id="runs" type="number" min="1" step="1"></label>
     <label><span id="kwhLabel">Electricity [/kWh]</span><input id="kwh" type="number" min="0" step="0.01"></label>
     <p class="hint" id="fxHint"></p>
@@ -79,6 +80,7 @@
         <li><b>Streaming from SSD [speculative]:</b> missing experts are read from NVMe. Skew is calibrated on one measurement.</li>
         <li><b>Prompt processing [speculative]:</b> 2 × active params × tokens / effective FLOPS. In SSD mode every prompt chunk touches nearly all experts, so the SSD-resident part is read once per chunk. Hardware FLOPS are estimates: replace them with your <code>llama-bench</code> pp512 result.</li>
         <li><b>Use cases [estimate]:</b> each use case sets a token profile (input, answer, reasoning) and the most relevant quality metric. Token profiles are rough estimates; both can be changed under More settings. No AA benchmark measures faithfulness to provided sources directly, so for summarising tasks the closest proxy is GDP.pdf (long-document reasoning).</li>
+        <li><b>Verbosity [established measurement, approximate use]:</b> models differ a lot in how many tokens they spend per task. Artificial Analysis reports output tokens per Intelligence Index task; we divide each model's value by the median of AA's chart (≈100k) and multiply the use case's reasoning tokens by that factor (e.g. Qwen4 35B A3B ×2.0, Claude Sonnet 5.5 ×2.8, GPT-6.2 Sol ×0.4). Input and answer tokens are fixed by the task. Models without AA data use ×1. This assumes verbosity on AA's tasks carries over to yours, which is a simplification. AA counts tokens in each model's own tokenizer, so the Claude tokenizer multiplier is not applied to reasoning tokens a second time.</li>
         <li><b>Electricity [estimate]:</b> whole-system power under load × time. Defaults are estimates from the TDP class; a wall meter is better. Hardware amortization and idle draw are not included.</li>
         <li><b>Currency [established rates]:</b> all costs are computed in USD (API list prices) and converted with live ECB reference rates (NBP as fallback). The default electricity price is the 2026 Polish G11 average (1.04 PLN/kWh); set your own under More settings.</li>
         <li><b>API [established prices]:</b> standard list prices, no caching, no batch (batch: −50% at Anthropic and OpenAI). Claude 4.7+ models use a tokenizer that yields ~30% more tokens for the same text; we apply a 1.3 multiplier.</li>
@@ -118,7 +120,7 @@
 
 <footer>Code and data on <a href="https://github.com/dryguz/llm-local-vs-frontier">GitHub</a> · edit <code>data/*.json</code> to add models or machines</footer>
 <div id="tip" class="tip" role="tooltip" hidden></div>
-<script type="module" src="assets/app.js?v=0.6"></script>
+<script type="module" src="assets/app.js?v=0.7"></script>
 <!-- Privacy-friendly visit counter (no cookies): https://llm-local-vs-frontier.goatcounter.com -->
 <script data-goatcounter="https://llm-local-vs-frontier.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>

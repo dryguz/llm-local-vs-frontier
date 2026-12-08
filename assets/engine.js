@@ -97,25 +97,34 @@ function prefillSeconds(model, hw, o, promptTokens, ssdPool) {
   return compute + stream;
 }
 
+// Token counts for one run of a use case on a given model.
+// - input and answer tokens are fixed by the task text, so only the tokenizer multiplier applies;
+// - reasoning tokens scale with the model's measured verbosity (AA output tokens per task / reference).
+//   AA counts tokens in each model's own tokenizer, so the tokenizer multiplier is NOT applied again here.
+export function taskTokens(model, scen) {
+  const m = model.token_multiplier ?? 1;
+  const v = scen.useVerbosity === false ? 1 : (model.verbosity ?? 1);
+  const input = scen.inputTokens * m, answer = scen.outputTokens * m, reasoning = scen.reasoningTokens * v;
+  return { input, answer, reasoning, verbosity: v, output: answer + reasoning };
+}
+
 export function taskLocal(model, hw, scen, opts = {}) {
   const e = estimateLocal(model, hw, opts);
   if (!e.ok) return e;
-  const genTokens = scen.outputTokens + scen.reasoningTokens;
-  const prefillS = e.prefill(scen.inputTokens);
-  const decodeS = genTokens / e.decodeTps;
+  const t = taskTokens(model, scen);
+  const prefillS = e.prefill(t.input);
+  const decodeS = t.output / e.decodeTps;
   const totalS = prefillS + decodeS;
   const kWh = (hw.power_w * totalS) / 3600 / 1000;
   const cost = kWh * scen.pricePerKWh;   // in the currency of pricePerKWh
-  return { ...e, prefillS, decodeS, totalS, kWh, cost };
+  return { ...e, prefillS, decodeS, totalS, kWh, cost, tokens: t };
 }
 
 export function taskApi(model, scen) {
   if (model.price_in == null || model.price_out == null) return { ok: false, reason: "no API price" };
-  const m = model.token_multiplier ?? 1;
-  const inTok = scen.inputTokens * m;
-  const outTok = (scen.outputTokens + scen.reasoningTokens) * m;
-  const usd = (inTok * model.price_in + outTok * model.price_out) / 1e6;
-  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inTok, outTok };
+  const t = taskTokens(model, scen);
+  const usd = (t.input * model.price_in + t.output * model.price_out) / 1e6;
+  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inTok: t.input, outTok: t.output, tokens: t };
 }
 
 export function fmtGB(b) { return `${(b / 1e9).toFixed(b < 10e9 ? 1 : 0)} GB`; }

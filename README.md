@@ -43,6 +43,7 @@ All data files can be edited without touching JavaScript. Each one carries its s
 - **Generation** (established mechanism): time/token ≈ Σ bytes of active weights read from each memory tier / (bandwidth × efficiency) + overhead. Efficiency is 0.6 for GPU and unified memory and 0.35 for CPU RAM (set from colibri CPU measurements).
 - **MoE + SSD streaming** (speculative): the dense part goes to the fastest memory, experts form a pool. A hot-expert cache holding fraction c of the pool serves `1-(1-c)^skew` of the accesses; skew = 6.5 is fitted to a single measurement (GLM-5.2 on Ryzen AI Max+ 395).
 - **Prompt processing** (speculative): 2 × active params × tokens / effective FLOPS; in SSD mode the SSD-resident pool is also read once per 2048-token prompt chunk.
+- **Verbosity**: reasoning tokens are scaled per model by AA's measured output tokens per Intelligence Index task, relative to the median (≈100k). Can be switched off under More settings.
 - **Electricity**: power × time × price per kWh. Hardware amortization is not included.
 - **Currency**: everything is computed in USD (API list prices) and converted with ECB reference rates (Frankfurter), with NBP as fallback. Default electricity price: Poland 2026 G11 average, 1.04 PLN/kWh.
 
