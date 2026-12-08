@@ -21,6 +21,10 @@ node tests/calibrate.mjs 8    # same, with a different skew parameter
 
 GitHub Pages: Settings → Pages → Deploy from a branch → `main` / root.
 
+## Visit statistics
+
+Page views are counted with [GoatCounter](https://www.goatcounter.com/) (no cookies, no personal data): https://llm-local-vs-frontier.goatcounter.com
+
 ## Layout
 
 | File | Contents |
