@@ -365,13 +365,13 @@
    "vendor": "Alibaba",
    "open": true,
    "aa_index": 25,
-   "total_b": 57,
+   "total_b": 35,
    "active_b": 3,
    "colibri": "no",
    "price_in": 0.06,
    "price_out": 0.36,
    "token_multiplier": 1.0,
-   "price_source": "https://artificialanalysis.ai/models/qwen4-35b-a3b (Alibaba API); AA lists 57B total; released 2026-12-04",
+   "price_source": "https://artificialanalysis.ai/models/qwen4-35b-a3b (Alibaba API); released 2026-12-04. Total params: AA's open-weights list says 35B (matches the model name); the AA model page says 57B.",
    "bench": {}
   }
  ]
