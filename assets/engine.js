@@ -7,6 +7,7 @@
 // in the fastest tier. Routed experts form a pool; a learned hot-set cache means the fraction c of the
 // pool held in fast tiers serves more than c of the accesses: hit(c) = 1 − (1 − c)^skew.
 // skew = 1 → uniform access (plain mmap); skew > 1 → hot experts (calibrated on colibri GLM-5.2 data).
+// The hot-expert cache is colibri's: models colibri does not run (model.colibri === false) get skew = 1.
 //
 // Prefill: compute-bound: 2 × active params × prompt tokens / effective FLOPS; in streaming mode each
 // prompt chunk touches (nearly) every expert, so the SSD-resident part of the pool is read once per chunk.
@@ -18,7 +19,7 @@ export const DEFAULTS = {
   memEff: { cpu: 0.35, unified: 0.6, gpu: 0.6 },
   ssdEff: 0.8,              // achieved / peak sequential SSD read (large preads)
   denseFracOfActive: 0.3,   // MoE: share of active params that are dense/shared (read every token)
-  skew: 6.5,                // expert hot-set skew (calibrated, see tests/calibrate.mjs)
+  skew: 7.1,                // expert hot-set skew (fitted to colibri GLM-5.2 on Ryzen AI Max+ 395, CPU only; see tests/calibrate.mjs)
   overheadMs: { cpu: 5, unified: 5, gpu: 4 },
   prefillChunk: 2048,       // tokens per prefill chunk in streaming mode
   mode: "streaming"         // "fit" = must fit in RAM/VRAM, "streaming" = colibri-style SSD tier
@@ -58,7 +59,8 @@ export function estimateLocal(model, hw, opts = {}) {
   const streaming = ssdPool > 1;
 
   // access fraction of expert reads served by each tier (cumulative hot-set model)
-  const skew = isDense ? 1 : (o.cold ? 1 : o.skew);
+  const hotCache = !isDense && !o.cold && model.colibri !== false;
+  const skew = hotCache ? o.skew : 1;
   const hit = c => (pool <= 0 ? 1 : 1 - Math.pow(1 - Math.min(1, c), skew));
   let cum = 0, prevHit = 0, t = 0;
   const breakdown = [];
@@ -84,7 +86,7 @@ export function estimateLocal(model, hw, opts = {}) {
   const decodeTps = 1 / t;
 
   return {
-    ok: true, streaming, decodeTps, secPerToken: t, breakdown, totalBytes,
+    ok: true, streaming, hotCache, decodeTps, secPerToken: t, breakdown, totalBytes,
     ssdBytes: ssdPool, memCap,
     prefill: (promptTokens) => prefillSeconds(model, hw, o, promptTokens, ssdPool)
   };

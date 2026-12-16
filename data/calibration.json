@@ -1,17 +1,19 @@
 {
  "_meta": {
-  "source": "https://github.com/JustVugg/colibri (README, read 2026-12-04)",
-  "note": "Decode tok/s measured by the colibri author on specific machines. Where the README does not name the machine precisely, hw_id is our closest guess (see hw_note) or null (no prediction made)."
+  "source": "https://github.com/JustVugg/colibri (README, read 2026-12-04; Ryzen AI Max+ 395 run re-checked 2026-12-16: 'CPU only')",
+  "note": "Decode tok/s measured by the colibri author on specific machines. Where the README does not name the machine precisely, hw_id is our closest guess (see hw_note) or null (no prediction made).",
+  "fitted": "fitted = 'skew' or 'cpu_efficiency': the point was used to set that parameter, so it is not validation"
  },
  "points": [
   {
    "label": "GLM-5.2 744B, 128 GB Ryzen AI Max+ 395 (CPU)",
    "total_b": 744,
    "active_b": 40,
-   "hw_id": "ryzen-ai-max-128",
+   "hw_id": "ryzen-ai-max-128-cpu",
    "measured_lo": 1.83,
    "measured_hi": 1.83,
-   "fitted": true
+   "fitted": "skew",
+   "hw_note": "colibri README: '128 GB, CPU only (Ryzen AI Max+ 395): 1.83 tok/s warm'"
   },
   {
    "label": "GLM-5.2 744B, 25 GB laptop, cold cache",
@@ -40,7 +42,8 @@
    "hw_id": "colibri-d-cpu",
    "hw_note": "memory speed assumed",
    "measured_lo": 13.9,
-   "measured_hi": 13.9
+   "measured_hi": 13.9,
+   "fitted": "cpu_efficiency"
   },
   {
    "label": "Qwen3.6-35B-A3B, RTX PRO 4000 (CUDA)",

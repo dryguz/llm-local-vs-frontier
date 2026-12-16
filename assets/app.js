@@ -1,15 +1,16 @@
-import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.7";
+import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.8";
 
 // A use case = token profile (drives time & cost) + the quality metric that matters for it.
 // Token profiles are estimates. 5000 words ≈ 6.7k tokens (≈1.33 tokens/word in English).
+// singleCall: the profile covers one model call, while the real task is an agent loop of many calls.
 const USECASES = {
   brief:   { label: "Daily brief: 20 sites → 200 words", metric: "longdoc",
              inputTokens: 7000, outputTokens: 270, reasoningTokens: 1500 },
   doc:     { label: "Analyse a 50-page document", metric: "longdoc",
              inputTokens: 33000, outputTokens: 800, reasoningTokens: 2000 },
-  coding:  { label: "Coding task (fix a bug in a repo)", metric: "coding",
+  coding:  { label: "Coding agent: one model call", metric: "coding", singleCall: true,
              inputTokens: 15000, outputTokens: 1000, reasoningTokens: 2000 },
-  agent:   { label: "Agentic workflow with tools", metric: "agentic",
+  agent:   { label: "Agentic workflow: one model call", metric: "agentic", singleCall: true,
              inputTokens: 20000, outputTokens: 500, reasoningTokens: 3000 },
   qa:      { label: "Quick question from model knowledge", metric: "reliability",
              inputTokens: 500, outputTokens: 300, reasoningTokens: 500 },
@@ -156,7 +157,7 @@ function tiles(st, R) {
   const sonnet = R.find(r => r.m.id === "claude-sonnet-5.5");
   const t = [
     [`${M.short} gap`, `${q(score(bF))} vs ${q(score(bO))}`, `${bF.name.replace(/ \(.*\)/, "")} vs ${bO.name.replace(/ \(.*\)/, "")}`],
-    ["Open-weight lag", "≈ 4 months", "Epoch AI, overall capability, avg since Jan 2026"],
+    ["Open-weight lag", "≈ 4 months", "Epoch AI capability index, average Jan–May 2026 (published 29 May 2026)"],
     ["30 min local, electricity", money(halfHourUSD), `${st.hw.power_w} W × 0.5 h`],
     bestLocal
       ? [`Local: ${bestLocal.m.name.replace(/ \(.*\)/, "")}`, `${dur(bestLocal.loc.totalS)} · ${money(bestLocal.loc.cost)}`,
@@ -190,7 +191,7 @@ function table(st, R) {
   const body = data.map(d => {
     const k = d.m.open ? "openapi" : "frontier";
     const locCells = !d.m.open ? `<td class="na" colspan="4">closed weights</td>`
-      : d.loc.ok ? `<td>${tps(d.loc.decodeTps)}${d.loc.streaming ? " ⇅" : ""}</td><td>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
+      : d.loc.ok ? `<td>${tps(d.loc.decodeTps)}${d.loc.streaming ? (d.loc.hotCache ? " ⇅" : " ⇅*") : ""}</td><td>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
       : `<td class="bad" colspan="3">${d.loc.reason}</td>`;
     const sizeCell = d.m.open ? `<td>${d.loc?.totalBytes ? (d.loc.totalBytes / 1e9).toFixed(0) + " GB" : "—"}</td>` : "";
     return `<tr>
@@ -266,7 +267,7 @@ function chart(st, R) {
     el.onmousemove = ev => {
       const p = pts[+el.dataset.i];
       const extra = p.kind === "local"
-        ? `${tps(p.loc.decodeTps)} tok/s · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)})<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? " · streaming from SSD" : ""}`
+        ? `${tps(p.loc.decodeTps)} tok/s · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)})<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? (p.loc.hotCache ? " · streaming from SSD (colibri hot-expert cache)" : " · streaming from SSD without a hot-expert cache (colibri does not run this model)") : ""}`
         : `${Math.round(p.api.inTok)} input tok, ${Math.round(p.api.outTok)} output tok`;
       const tk = (p.loc ?? p.api).tokens;
       const verb = p.m.verbosity ? `reasoning ×${p.m.verbosity.toFixed(2)} (AA verbosity)` : "verbosity unknown (×1)";
@@ -284,16 +285,41 @@ function chart(st, R) {
 // ---------- calibration ----------
 function calibration() {
   const hwById = Object.fromEntries(hardware.map(h => [h.id, h]));
+  const FIT = { skew: "used to fit skew", cpu_efficiency: "used to set CPU efficiency" };
+  const indep = { mem: [], ssd: [] };
   const rowsH = calJ.points.map(p => {
     const meas = p.measured_lo === p.measured_hi ? `${p.measured_lo}` : `${p.measured_lo}–${p.measured_hi}`;
     if (!p.hw_id || p.active_b == null) return `<tr><td class="l">${p.label}</td><td>${meas}</td><td class="na">—</td><td class="na">—</td><td class="l na">${p.hw_note}</td></tr>`;
     const e = estimateLocal({ total_b: p.total_b, active_b: p.active_b }, hwById[p.hw_id], { ramOverrideGb: p.ram_override_gb, cold: p.cold });
     const ratio = e.decodeTps / ((p.measured_lo + p.measured_hi) / 2);
+    if (!p.fitted) indep[e.streaming ? "ssd" : "mem"].push(ratio);
     const cls = ratio > 2 || ratio < 0.5 ? "bad" : "";
-    const note = p.fitted ? "used to fit skew" : p.hw_id === "colibri-d-cpu" ? "used to set CPU efficiency; " + (p.hw_note ?? "") : (p.hw_note ?? "");
+    const note = [FIT[p.fitted], p.hw_note].filter(Boolean).join("; ");
     return `<tr><td class="l">${p.label}</td><td>${meas}</td><td>${tps(e.decodeTps)}</td><td class="${cls}">${ratio.toFixed(2)}×</td><td class="l">${note}</td></tr>`;
   }).join("");
-  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Known weaknesses: CPU machines that also stream from SSD are still overestimated by about 1.7–2.6×; the Inkling user report is ~9× slower than predicted (possibly a different configuration). Bandwidth-bound regimes on GPU and unified memory fit within ~20%. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency GPU/unified ${DEFAULTS.memEff.gpu}, CPU ${DEFAULTS.memEff.cpu}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
+  const span = xs => {
+    if (!xs.length) return "none";
+    const s = [...xs].sort((a, b) => a - b), med = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+    return s.length === 1 ? `1 point, ${s[0].toFixed(2)}×` : `${s.length} points, ${s[0].toFixed(2)}× to ${s[s.length - 1].toFixed(2)}× (median ${med.toFixed(2)}×)`;
+  };
+  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Independent points only (fitted points excluded). Whole model in memory: ${span(indep.mem)}. Experts streamed from SSD: ${span(indep.ssd)}. Above 1× the engine is too optimistic. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency GPU/unified ${DEFAULTS.memEff.gpu}, CPU ${DEFAULTS.memEff.cpu}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
+}
+
+// ---------- best open vs best frontier, per metric (method tab) ----------
+function gapByMetric() {
+  const parts = Object.values(METRICS).map(M => {
+    const best = open => Math.max(...models.filter(m => m.open === open).map(M.get).filter(v => v != null));
+    return `${M.label} ${q(best(true))} vs ${q(best(false))}`;
+  });
+  $("gapByMetric").textContent = `Best open-weight vs best frontier score in the current data: ${parts.join(" · ")}.`;
+}
+
+// ---------- single-call warning for agent use cases ----------
+function scopeNote() {
+  const u = USECASES[$("usecase").value];
+  const xs = models.map(m => m.input_tokens_per_task_m).filter(v => v != null);
+  $("scopeNote").hidden = !u?.singleCall;
+  if (u?.singleCall) $("scopeNote").textContent = `This use case covers one model call. A real ${u.metric === "coding" ? "coding-agent" : "agent"} run repeats the call at every step and sends the growing context again each time: Artificial Analysis measured ${Math.min(...xs)}–${Math.max(...xs)} million input tokens per Intelligence Index task for the models here, mostly billed as cache hits. A full run costs and takes many times more than shown here, so these two use cases cannot settle local vs cloud for agent work.`;
 }
 
 // ---------- harness comparison (one horizontal bar chart per model, single series → no legend) ----------
@@ -327,7 +353,7 @@ function sources() {
     ["AA — output tokens per Intelligence Index task (verbosity)", "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index"],
     ["AA — Coding Agent Index, harness comparisons", "https://artificialanalysis.ai/agents/coding-agents"],
     ["AA — Intelligence benchmarking methodology (sampling, harnesses)", "https://artificialanalysis.ai/methodology/intelligence-benchmarking"],
-    ["Epoch AI — open-weight models lag", "https://epoch.ai/topics/open-models"],
+    ["Epoch AI — open-weight models trail the closed frontier by ~4 months (Data Insight, 29 May 2026)", "https://epoch.ai/topics/open-models"],
     ["How far behind is open-source AI? (gap in months)", "https://yaroslavvb.github.io/artificial-analysis-oss-lag/"],
     ["colibri — README and measurements", "https://github.com/JustVugg/colibri"],
     ["llmhardware.io — tok/s ceiling formula, bandwidths", "https://llmhardware.io/guides/llm-tokens-per-second"],
@@ -344,6 +370,6 @@ function sources() {
 function render() {
   $("fxHint").textContent = `1 USD = ${fx.EUR.toFixed(3)} EUR = ${fx.PLN.toFixed(3)} PLN (${fxNote}). Default electricity: Poland avg.`;
   const st = state(); const R = rows(st);
-  tiles(st, R); table(st, R); chart(st, R);
+  tiles(st, R); table(st, R); chart(st, R); scopeNote();
 }
-calibration(); harness(); sources(); render();
+calibration(); gapByMetric(); harness(); sources(); render();

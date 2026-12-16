@@ -243,6 +243,22 @@
    "ssd_gbs": 7,
    "tflops": 40,
    "power_w": 450
+  },
+  {
+   "id": "ryzen-ai-max-128-cpu",
+   "name": "Mini PC Ryzen AI Max+ 395, 128 GB, CPU only (colibri GLM-5.2 run)",
+   "class": "cpu",
+   "calibration_only": true,
+   "tiers": [
+    {
+     "name": "RAM",
+     "cap_gb": 116,
+     "bw_gbs": 256
+    }
+   ],
+   "ssd_gbs": 7,
+   "tflops": 3.0,
+   "power_w": 140
   }
  ]
 }
