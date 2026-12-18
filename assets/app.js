@@ -359,7 +359,8 @@ function sources() {
     ["llmhardware.io — tok/s ceiling formula, bandwidths", "https://llmhardware.io/guides/llm-tokens-per-second"],
     ["Anthropic — API pricing", "https://platform.claude.com/en/docs/about-claude/pricing"],
     ["OpenAI — API pricing", "https://developers.openai.com/api/docs/pricing"],
-    ["OpenRouter — open-weight model prices", "https://openrouter.ai/"],
+    ["Google — Gemini API pricing (Gemini prices here are AA's first-party listing, which matches OpenRouter)", "https://ai.google.dev/gemini-api/docs/pricing"],
+    ["OpenRouter — open-weight model prices, Gemini price check", "https://openrouter.ai/"],
     ["Default electricity price: Poland 2026, G11 tariff, avg ~1.04 PLN/kWh gross", "https://rankomat.pl/nieruchomosci/ceny-pradu"],
     ["Exchange rates: Frankfurter (ECB reference rates), NBP fallback", "https://frankfurter.dev/"],
     ["LocalScore — measured results on hardware", "https://localscore.ai"]

@@ -7,7 +7,7 @@ A static dashboard (GitHub Pages) comparing open-weight and frontier LLMs along 
 1. **Quality**: Artificial Analysis Intelligence Index v5.0.2, plus task-specific views built from its component evaluations: Coding (FrontierCode-AA 2.0 + Terminal-Bench 4.1), Agentic workflows (AutomationBench-AA), Long documents (GDP.pdf) and Knowledge reliability without sources (AA-Omniscience net score).
 2. **Hardware**: whether a model fits in RAM/VRAM, or can run with experts streamed from SSD (colibri-style).
 3. **Time**: estimated generation and prompt-processing speed, turned into the time one task takes.
-4. **Cost**: local electricity vs API tokens (Anthropic, OpenAI, hosted open-weight models), in USD, EUR or PLN.
+4. **Cost**: local electricity vs API tokens (Anthropic, OpenAI, Google, hosted open-weight models), in USD, EUR or PLN.
 
 A **use case** selector (daily brief, long document, coding, agentic workflow, quick question, general use) sets both the token profile and the most relevant quality metric. Every profile is one model call; for the coding and agentic use cases that is only one step of an agent run, and the page says so.
 
@@ -61,7 +61,6 @@ All data files can be edited without touching JavaScript. Each one carries its s
 ## To do
 
 - [ ] Multi-step agent runs: steps, context growth, prompt-cache pricing, local KV-cache reuse.
-- [ ] Google Gemini models among the frontier APIs.
 - [ ] Hardware amortization (price / years of use) as an optional cost component.
 - [ ] Import your own measurements (`llama-bench` JSON).
 - [ ] Automated data refresh (GitHub Action) where a source offers an API.

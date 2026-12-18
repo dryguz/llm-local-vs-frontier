@@ -20,7 +20,8 @@
    "use": "reasoning tokens of a use case are multiplied by output_tokens_k / reference_k; models without data use 1.0"
   },
   "colibri_source": "https://github.com/JustVugg/colibri (README, read 2026-12-16): colibri = true when the README lists an engine for the model or its architecture",
-  "input_tokens_per_task": "https://artificialanalysis.ai/models/<slug> (Input tokens per Intelligence Index task, millions, read 2026-12-16): agentic tasks re-send the growing context at every step, mostly as cache hits"
+  "input_tokens_per_task": "https://artificialanalysis.ai/models/<slug> (Input tokens per Intelligence Index task, millions, read 2026-12-16): agentic tasks re-send the growing context at every step, mostly as cache hits",
+  "gemini_note": "Gemini 4 Argon (AA index 51, released 2026-09-30) is left out: it costs the same as Gemini 4 Carbon ($4/$20) and scores lower on every metric shown here. Google's own pricing page could not be read from the build environment; prices are AA's first-party Google prices, which match OpenRouter's."
  },
  "models": [
   {
@@ -62,6 +63,46 @@
    },
    "output_tokens_k": 44.6,
    "input_tokens_per_task_m": 6.7
+  },
+  {
+   "id": "gemini-4-neon",
+   "name": "Gemini 4 Neon (Xhigh)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 62,
+   "price_in": 3,
+   "price_out": 15,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-neon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-18",
+   "bench": {
+    "frontiercode": 44.4,
+    "terminalbench": 65.2,
+    "automationbench": 79.3,
+    "gdppdf": 28.0,
+    "omniscience": 54.8
+   },
+   "output_tokens_k": 141.6,
+   "input_tokens_per_task_m": 12.0
+  },
+  {
+   "id": "gemini-4-carbon",
+   "name": "Gemini 4 Carbon (High)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 60,
+   "price_in": 4,
+   "price_out": 20,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-carbon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-10-28; High is the highest effort AA lists for it",
+   "bench": {
+    "frontiercode": 40.6,
+    "terminalbench": 66.2,
+    "automationbench": 77.8,
+    "gdppdf": 28.4,
+    "omniscience": 53.5
+   },
+   "output_tokens_k": 122.8,
+   "input_tokens_per_task_m": 11.0
   },
   {
    "id": "claude-opus-5.5",
@@ -122,6 +163,26 @@
    },
    "output_tokens_k": 285.4,
    "input_tokens_per_task_m": 49.7
+  },
+  {
+   "id": "gemini-4-hydrogen",
+   "name": "Gemini 4 Hydrogen (Xhigh)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 54,
+   "price_in": 1.5,
+   "price_out": 7.5,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-hydrogen (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-12",
+   "bench": {
+    "frontiercode": 39.0,
+    "terminalbench": 55.1,
+    "automationbench": 76.1,
+    "gdppdf": 27.6,
+    "omniscience": 46.3
+   },
+   "output_tokens_k": 154.4,
+   "input_tokens_per_task_m": 16.6
   },
   {
    "id": "claude-haiku-5.5",
