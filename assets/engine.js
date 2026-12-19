@@ -11,6 +11,16 @@
 //
 // Prefill: compute-bound: 2 × active params × prompt tokens / effective FLOPS; in streaming mode each
 // prompt chunk touches (nearly) every expert, so the SSD-resident part of the pool is read once per chunk.
+//
+// Long contexts (model.ctx, from the model's config.json): every decoded token also reads the whole KV cache
+// (kv_kb per context token), and every prompt token attends to all earlier tokens (attn_kflop per context
+// token). The KV cache is placed after the dense part and before the expert pool, fastest tier first.
+//
+// Agent runs: a use case with S steps sends the initial context at step 1; every later step appends the
+// previous step's output (answer + reasoning) and a tool result, and sends the whole context again.
+//   API: the repeated prefix is billed at the cache-read price, new tokens at the cache-write price.
+//   Local: the engine keeps its KV cache between steps (llama.cpp cache_prompt), so a step only processes
+//   the new tool result; without reuse it processes the whole context again.
 
 export const DEFAULTS = {
   bytesPerParam: 0.56,      // ~Q4_K_M / int4 group-scaled (≈4.5 bit)
@@ -42,19 +52,26 @@ export function estimateLocal(model, hw, opts = {}) {
   if (opts.ramOverrideGb != null) tiers[tiers.length - 1].capB = opts.ramOverrideGb * GB;
   const memCap = tiers.reduce((s, t) => s + t.capB, 0);
 
-  if (o.mode === "fit" && totalBytes > memCap)
-    return { ok: false, reason: `does not fit (${fmtGB(totalBytes)} > ${fmtGB(memCap)})`, totalBytes };
-  if (denseActive > memCap)
-    return { ok: false, reason: "dense part does not fit in memory", totalBytes };
+  const kvBytes = o.reserveBytes ?? 0;                 // KV cache at the longest context of the run
+  if (o.mode === "fit" && totalBytes + kvBytes > memCap)
+    return { ok: false, reason: kvBytes ? `does not fit with its KV cache (${fmtGB(totalBytes)} + ${fmtGB(kvBytes)} > ${fmtGB(memCap)})`
+                                        : `does not fit (${fmtGB(totalBytes)} > ${fmtGB(memCap)})`, totalBytes, kvBytes };
+  if (denseActive + kvBytes > memCap)
+    return { ok: false, reason: kvBytes ? "dense part and KV cache do not fit in memory" : "dense part does not fit in memory", totalBytes, kvBytes };
 
-  // place dense part, then expert pool, fastest tier first
-  let remainingDense = denseActive, remainingPool = pool;
+  // place dense part, then KV cache, then expert pool, fastest tier first
+  const effOf = t => typeof o.memEff === "number" ? o.memEff : (o.memEff[t.name === "RAM" && hw.class === "gpu" ? "cpu" : hw.class] ?? 0.6);
+  let remainingDense = denseActive, remainingKv = kvBytes, remainingPool = pool, kvSecPerByte = 0;
   const place = tiers.map(t => {
     let free = t.capB;
     const d = Math.min(remainingDense, free); remainingDense -= d; free -= d;
+    const k = Math.min(remainingKv, free); remainingKv -= k; free -= k;
     const p = Math.min(remainingPool, free); remainingPool -= p;
+    if (kvBytes > 0) kvSecPerByte += (k / kvBytes) / (t.bw_gbs * GB * effOf(t));
     return { tier: t, dense: d, pool: p };
   });
+  // with no KV cache to place, reads of a (small) cache go at the fastest tier's speed
+  if (kvBytes === 0) kvSecPerByte = 1 / (tiers[0].bw_gbs * GB * effOf(tiers[0]));
   const ssdPool = remainingPool;                       // what is left lives on SSD
   const streaming = ssdPool > 1;
 
@@ -71,8 +88,7 @@ export function estimateLocal(model, hw, opts = {}) {
     prevHit = h;
     const denseBytes = denseActive * (p.dense / denseActive || 0);
     const bytes = expertBytes + denseBytes;
-    const eff = typeof o.memEff === "number" ? o.memEff : (o.memEff[p.tier.name === "RAM" && hw.class === "gpu" ? "cpu" : hw.class] ?? 0.6);
-    const sec = bytes / (p.tier.bw_gbs * GB * eff);
+    const sec = bytes / (p.tier.bw_gbs * GB * effOf(p.tier));
     t += sec;
     breakdown.push({ tier: p.tier.name, bytes, sec });
   }
@@ -86,47 +102,77 @@ export function estimateLocal(model, hw, opts = {}) {
   const decodeTps = 1 / t;
 
   return {
-    ok: true, streaming, hotCache, decodeTps, secPerToken: t, breakdown, totalBytes,
+    ok: true, streaming, hotCache, decodeTps, secPerToken: t, breakdown, totalBytes, kvBytes, kvSecPerByte,
     ssdBytes: ssdPool, memCap,
-    prefill: (promptTokens) => prefillSeconds(model, hw, o, promptTokens, ssdPool)
+    // n new prompt tokens processed after `past` tokens already in the KV cache
+    prefill: (n, past = 0) => prefillSeconds(model, hw, o, n, past, ssdPool)
   };
 }
 
-function prefillSeconds(model, hw, o, promptTokens, ssdPool) {
-  const compute = (2 * model.active_b * 1e9 * promptTokens) / (hw.tflops * 1e12);
-  const chunks = Math.ceil(promptTokens / o.prefillChunk);
+function prefillSeconds(model, hw, o, n, past, ssdPool) {
+  const attn = (model.ctx?.attn_kflop ?? 0) * 1e3;     // FLOPs per new token per context token
+  const flops = 2 * model.active_b * 1e9 * n + attn * n * (past + n / 2);
+  const compute = flops / (hw.tflops * 1e12);
+  const chunks = Math.ceil(n / o.prefillChunk);
   const stream = ssdPool > 1 ? (chunks * ssdPool) / (hw.ssd_gbs * 1e9 * o.ssdEff) : 0;
   return compute + stream;
 }
 
 // Token counts for one run of a use case on a given model.
-// - input and answer tokens are fixed by the task text, so only the tokenizer multiplier applies;
+// - input, tool and answer tokens are fixed by the task text, so only the tokenizer multiplier applies;
 // - reasoning tokens scale with the model's measured verbosity (AA output tokens per task / reference).
 //   AA counts tokens in each model's own tokenizer, so the tokenizer multiplier is NOT applied again here.
+// A run has `steps` model calls. Step k sends ctx_k = c0 + (k−1)·g tokens, g = tool result + previous output.
+//   input  = Σ ctx_k = S·c0 + g·S(S−1)/2   (grows with the square of the number of steps)
+//   fresh  = c0 + (S−1)·g                  (tokens sent for the first time: cache writes)
+//   cached = input − fresh                 (prefix already sent at the previous step: cache reads)
 export function taskTokens(model, scen) {
   const m = model.token_multiplier ?? 1;
   const v = scen.useVerbosity === false ? 1 : (model.verbosity ?? 1);
-  const input = scen.inputTokens * m, answer = scen.outputTokens * m, reasoning = scen.reasoningTokens * v;
-  return { input, answer, reasoning, verbosity: v, output: answer + reasoning };
+  const steps = Math.max(1, Math.round(scen.steps ?? 1));
+  const c0 = scen.inputTokens * m, tool = steps > 1 ? (scen.toolTokens ?? 0) * m : 0;
+  const answer = scen.outputTokens * m, reasoning = scen.reasoningTokens * v;   // per step
+  const perStep = answer + reasoning, g = tool + perStep;
+  const input = steps * c0 + g * steps * (steps - 1) / 2;
+  const fresh = c0 + (steps - 1) * g;
+  return { steps, c0, tool, answer, reasoning, perStep, growth: g, verbosity: v,
+           input, fresh, cached: input - fresh, output: steps * perStep, finalCtx: fresh + perStep };
 }
 
 export function taskLocal(model, hw, scen, opts = {}) {
-  const e = estimateLocal(model, hw, opts);
-  if (!e.ok) return e;
   const t = taskTokens(model, scen);
-  const prefillS = e.prefill(t.input);
-  const decodeS = t.output / e.decodeTps;
+  const kvPerTok = (model.ctx?.kv_kb ?? 0) * 1e3;
+  const e = estimateLocal(model, hw, { ...opts, reserveBytes: kvPerTok * t.finalCtx });
+  if (!e.ok) return { ...e, tokens: t };
+  // prompt processing: step 1 the initial context; later steps only the tool result if the KV cache is kept
+  const reuse = scen.kvReuse !== false;
+  let prefillS = 0;
+  for (let k = 1; k <= t.steps; k++) {
+    const ctx = t.c0 + (k - 1) * t.growth;
+    prefillS += k === 1 || !reuse ? e.prefill(ctx, 0) : e.prefill(t.tool, ctx - t.tool);
+  }
+  // generation: weights per token + the KV cache read at the current context length
+  // Σ over steps of Σ_{i=1..perStep} (ctx_k + i) = perStep·Σ ctx_k + S·perStep(perStep+1)/2
+  const ctxTokens = t.perStep * t.input + t.steps * t.perStep * (t.perStep + 1) / 2;
+  const weightS = t.output * e.secPerToken, kvS = ctxTokens * kvPerTok * e.kvSecPerByte;
+  const decodeS = weightS + kvS;
   const totalS = prefillS + decodeS;
   const kWh = (hw.power_w * totalS) / 3600 / 1000;
   const cost = kWh * scen.pricePerKWh;   // in the currency of pricePerKWh
-  return { ...e, prefillS, decodeS, totalS, kWh, cost, tokens: t };
+  return { ...e, prefillS, decodeS, kvS, totalS, kWh, cost, tokens: t,
+           avgTps: t.output / decodeS, ctxUnknown: model.ctx?.kv_kb == null };
 }
 
 export function taskApi(model, scen) {
   if (model.price_in == null || model.price_out == null) return { ok: false, reason: "no API price" };
   const t = taskTokens(model, scen);
-  const usd = (t.input * model.price_in + t.output * model.price_out) / 1e6;
-  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inTok: t.input, outTok: t.output, tokens: t };
+  const caching = t.steps > 1 && scen.promptCache !== false;
+  const pRead = caching ? (model.price_cache_read ?? model.price_in) : model.price_in;
+  const pWrite = caching ? model.price_in * (model.cache_write_mult ?? 1) : model.price_in;
+  const inUsd = (t.fresh * pWrite + t.cached * pRead) / 1e6, outUsd = t.output * model.price_out / 1e6;
+  const usd = inUsd + outUsd;
+  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inUsd, outUsd, inTok: t.input, outTok: t.output,
+           cachedTok: caching ? t.cached : 0, noCachePrice: caching && model.price_cache_read == null, tokens: t };
 }
 
 export function fmtGB(b) { return `${(b / 1e9).toFixed(b < 10e9 ? 1 : 0)} GB`; }
