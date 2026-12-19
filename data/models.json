@@ -573,6 +573,51 @@
    },
    "output_tokens_k": 115.4,
    "input_tokens_per_task_m": 28.0
+  },
+  {
+   "id": "gemma-4-31b",
+   "name": "Gemma 4 31B (Reasoning)",
+   "vendor": "Google",
+   "open": true,
+   "aa_index": null,
+   "total_b": 30.7,
+   "active_b": 30.7,
+   "dense": true,
+   "colibri": false,
+   "colibri_note": "dense; not listed in the colibri README, runs in llama.cpp",
+   "price_in": 0.15,
+   "price_out": 0.4,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemma-4-31b/providers (median of the 9 provider prices AA lists, read 2026-12-19, Google's free tier counted as in AA's own medians; OpenRouter: $0.20/$0.40); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-31B-it (Apache 2.0)",
+   "bench": {
+    "frontiercode": 0.0,
+    "terminalbench": 0.0,
+    "automationbench": 8.8,
+    "omniscience": -48.5
+   },
+   "output_tokens_k": null
+  },
+  {
+   "id": "gemma-4-26b-a4b",
+   "name": "Gemma 4 26B A4B (Reasoning)",
+   "vendor": "Google",
+   "open": true,
+   "aa_index": null,
+   "total_b": 25.2,
+   "active_b": 3.8,
+   "colibri": false,
+   "colibri_note": "not listed in the colibri README; runs in llama.cpp",
+   "price_in": 0.08,
+   "price_out": 0.3,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemma-4-26b-a4b (AA median provider price, read 2026-12-19; OpenRouter: $0.033/$0.12); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-26B-A4B-it (Apache 2.0)",
+   "bench": {
+    "frontiercode": 0.0,
+    "terminalbench": 0.0,
+    "automationbench": 3.9,
+    "omniscience": -52.0
+   },
+   "output_tokens_k": null
   }
  ]
 }

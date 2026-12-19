@@ -228,7 +228,9 @@ function chart(st, R) {
     if (api.ok) pts.push({ kind: m.open ? "openapi" : "frontier", x: api.cost * fx[cur()], usd: api.cost, y, m, api });
     if (loc?.ok) pts.push({ kind: "local", x: loc.cost * fx[cur()], usd: loc.cost, y, m, loc });
   }
-  const W = 1000, H = 420, ml = 52, mr = 170, mt = 16, mb = 44;
+  const W = 1000, ml = 52, mr = 170, mt = 16, mb = 44;
+  // grow the chart so the right-hand labels keep ~12.5 units each instead of overlapping
+  const H = Math.max(420, Math.ceil(mt + mb + 6 + 12.5 * Math.max(0, pts.length - 1)));
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
   const lx0 = Math.floor(Math.log10(Math.min(...xs))), lx1 = Math.ceil(Math.log10(Math.max(...xs)));
   const y0 = Math.min(0, Math.floor(Math.min(...ys) / 10) * 10), y1 = Math.ceil(Math.max(...ys) / 10) * 10;
@@ -263,7 +265,7 @@ function chart(st, R) {
   });
   let labels = "";
   for (const { p, ly } of lab) {
-    const short = p.m.name.replace(/ \((Max|High|Xhigh)\)/, "");
+    const short = p.m.name.replace(/ \((Max|High|Xhigh|Reasoning)\)/, "");
     labels += `<line x1="${X(p.x) + 8}" y1="${Y(p.y)}" x2="${W - mr + 6}" y2="${ly}" stroke="var(--grid)"/>` +
       `<text class="lbl" x="${W - mr + 10}" y="${ly + 4}">${short}${p.kind === "local" ? " ▲" : p.kind === "openapi" ? " ■" : ""}</text>`;
   }
