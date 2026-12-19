@@ -154,16 +154,23 @@ function tiles(st, R) {
   const bF = best(models.filter(m => !m.open)), bO = best(models.filter(m => m.open));
   const halfHourUSD = st.hw.power_w * 0.5 / 1000 * kwhUSD;
   const bestLocal = R.filter(r => r.loc?.ok && score(r.m) != null).sort((a, b) => score(b.m) - score(a.m))[0];
-  const sonnet = R.find(r => r.m.id === "claude-sonnet-5.5");
+  // cloud counterpart of the local tile: cheapest API (frontier or hosted open-weight) scoring at least as high
+  // as the best model that runs here; with nothing runnable, at least as high as the best open-weight model
+  const floor = bestLocal ? score(bestLocal.m) : score(bO);
+  const cheapApi = R.filter(r => r.api?.ok && score(r.m) != null && score(r.m) >= floor)
+    .sort((a, b) => a.api.cost - b.api.cost || score(b.m) - score(a.m))[0];
   const t = [
     [`${M.short} gap`, `${q(score(bF))} vs ${q(score(bO))}`, `${bF.name.replace(/ \(.*\)/, "")} vs ${bO.name.replace(/ \(.*\)/, "")}`],
     ["Open-weight lag", "≈ 4 months", "Epoch AI capability index, average Jan–May 2026 (published 29 May 2026)"],
     ["30 min local, electricity", money(halfHourUSD), `${st.hw.power_w} W × 0.5 h`],
     bestLocal
       ? [`Local: ${bestLocal.m.name.replace(/ \(.*\)/, "")}`, `${dur(bestLocal.loc.totalS)} · ${money(bestLocal.loc.cost)}`,
-         `best ${M.short.toLowerCase()} score that runs here · ${money(bestLocal.loc.cost * st.runs)}/month`]
+         `best ${/^[A-Z]{2}/.test(M.short) ? M.short : M.short.toLowerCase()} score that runs here: ${q(score(bestLocal.m))} · ${money(bestLocal.loc.cost * st.runs)}/month`]
       : ["Local", "—", "no scored model runs on this hardware"],
-    ["API: Claude Sonnet 5.5", money(sonnet.api.cost), `per run · ${money(sonnet.api.cost * st.runs)}/month`]
+    cheapApi
+      ? [`API: ${cheapApi.m.name.replace(/ \(.*\)/, "")}${cheapApi.m.open ? " (hosted)" : ""}`, money(cheapApi.api.cost),
+         `cheapest API scoring ≥ ${q(floor)} (${bestLocal ? "best local" : "best open-weight"}): ${q(score(cheapApi.m))} · ${money(cheapApi.api.cost * st.runs)}/month`]
+      : ["API", "—", `no priced API model scores ≥ ${q(floor)}`]
   ];
   $("tiles").innerHTML = t.map(([k, v, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
 }
