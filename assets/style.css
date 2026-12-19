@@ -78,6 +78,7 @@ th { color: var(--ink2); font-weight: 500; font-size: 12px; position: sticky; to
 #tbl th { cursor: pointer; user-select: none; }
 th:first-child, td:first-child, td.l, th.l { text-align: left; }
 td.na { color: var(--ink2); }
+#cal td:last-child { white-space: normal; min-width: 220px; }
 td.bad { color: var(--bad); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 8px; }
 
@@ -101,6 +102,7 @@ a { color: var(--accent); }
 .metric { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); }
 .metric select { padding: 6px 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; font: inherit; font-size: 14px; }
 .metric-note { margin: 0 0 8px; }
+.hint.warn { margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid var(--s-local); background: color-mix(in srgb, var(--s-local) 8%, transparent); color: var(--ink); border-radius: 6px; }
 .legend { margin-top: 8px; }
 .metric-name { font-size: 13px; color: var(--ink2); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px; }
 .harness { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; margin-top: 12px; }

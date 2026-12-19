@@ -2,23 +2,26 @@
  "_meta": {
   "quality_metric": "Artificial Analysis Intelligence Index v5.0.2",
   "quality_source": "https://artificialanalysis.ai/leaderboards/models",
-  "quality_checked": "2026-12-08",
+  "quality_checked": "2026-12-18",
   "price_unit": "USD per 1M tokens, standard tier, short context",
-  "note": "Index v5.0.2 is not comparable with v4.x numbers (e.g. April 2026 articles quoting 54-60). Params in billions. token_multiplier: Anthropic says Claude 4.7+ tokenizer yields ~30% more tokens for the same text.",
+  "note": "Index v5.0.2 is not comparable with v4.x numbers (e.g. April 2026 articles quoting 54-60). Params in billions. token_multiplier: Anthropic's migration guide says the tokenizer introduced with Claude Opus 4.7 uses ~1.0-1.35x as many tokens as the earlier Claude tokenizer, depending on content; we use the midpoint, 1.15.",
   "bench_source": {
    "frontiercode": "https://artificialanalysis.ai/evaluations/frontiercode-2-0 (FrontierCode-AA 2.0, %)",
    "terminalbench": "https://artificialanalysis.ai/evaluations/terminalbench-4-1 (Terminal-Bench 4.1, %)",
    "automationbench": "https://artificialanalysis.ai/evaluations/automationbench-aa (AutomationBench-AA, %)",
    "gdppdf": "https://artificialanalysis.ai/evaluations/gdp-pdf (GDP.pdf all-pass rate, %)",
    "omniscience": "https://artificialanalysis.ai/evaluations/omniscience (AA-Omniscience v1.1 net score, -100..100)",
-   "read": "2026-11-25, values read from the rendered charts"
+   "read": "2026-12-18 (all values re-checked against the model data embedded in AA's model pages; unrounded, shown to 1 decimal)"
   },
   "verbosity": {
-   "source": "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index (Output Tokens per Task, answer + reasoning), read 2026-12-08",
-   "reference_k": 100.5,
-   "reference_note": "median over the 30 models on AA's chart",
+   "source": "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index (Output Tokens per Task, answer + reasoning), read 2026-12-16",
+   "reference_k": 104.7,
+   "reference_note": "median over the 30 models selected by default on AA's charts, 2026-12-16",
    "use": "reasoning tokens of a use case are multiplied by output_tokens_k / reference_k; models without data use 1.0"
-  }
+  },
+  "colibri_source": "https://github.com/JustVugg/colibri (README, read 2026-12-16, unchanged on 2026-12-18): colibri = true when the README lists an engine for the model or its architecture",
+  "input_tokens_per_task": "https://artificialanalysis.ai/models/<slug> (Input tokens per Intelligence Index task, millions, read 2026-12-18): agentic tasks re-send the growing context at every step, mostly as cache hits",
+  "gemini_note": "Gemini 4 Argon (AA index 51, released 2026-09-30) is left out: it costs the same as Gemini 4 Carbon ($4/$20) and scores lower on every metric shown here. Google's own pricing page could not be read from the build environment; prices are AA's first-party Google prices, which match OpenRouter's."
  },
  "models": [
   {
@@ -29,35 +32,77 @@
    "aa_index": 65,
    "price_in": 8,
    "price_out": 40,
-   "token_multiplier": 1.3,
+   "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
     "frontiercode": 48.8,
     "terminalbench": 61.6,
     "automationbench": 76.4,
     "gdppdf": 24.2,
-    "omniscience": 67
+    "omniscience": 66.8
    },
-   "output_tokens_k": 274
+   "output_tokens_k": 273.8,
+   "input_tokens_per_task_m": 42.8
   },
   {
-   "id": "gpt-6.2-astra",
-   "name": "GPT-6.2 Astra (Max)",
+   "id": "gpt-6.3-astra",
+   "name": "GPT-6.3 Astra (Max)",
    "vendor": "OpenAI",
    "open": false,
-   "aa_index": 62,
+   "aa_index": 64,
    "price_in": 8,
    "price_out": 40,
    "token_multiplier": 1.0,
-   "price_source": "https://developers.openai.com/api/docs/pricing (via launch coverage 2026-11-17)",
+   "price_source": "https://artificialanalysis.ai/models/gpt-6-3-astra (OpenAI first-party price, read 2026-12-16); released 2026-12-11, replaces GPT-6.2 Astra on AA's leaderboard",
    "bench": {
-    "frontiercode": 45.4,
-    "terminalbench": 64.6,
-    "automationbench": 77.2,
-    "gdppdf": 29.8,
-    "omniscience": 50
+    "frontiercode": 48.4,
+    "terminalbench": 66.2,
+    "automationbench": 76.2,
+    "gdppdf": 31.6,
+    "omniscience": 43.2
    },
-   "output_tokens_k": 41
+   "output_tokens_k": 44.6,
+   "input_tokens_per_task_m": 6.7
+  },
+  {
+   "id": "gemini-4-neon",
+   "name": "Gemini 4 Neon (Xhigh)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 62,
+   "price_in": 3,
+   "price_out": 15,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-neon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-18",
+   "bench": {
+    "frontiercode": 44.4,
+    "terminalbench": 65.2,
+    "automationbench": 79.3,
+    "gdppdf": 28.0,
+    "omniscience": 54.8
+   },
+   "output_tokens_k": 141.6,
+   "input_tokens_per_task_m": 12.0
+  },
+  {
+   "id": "gemini-4-carbon",
+   "name": "Gemini 4 Carbon (High)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 60,
+   "price_in": 4,
+   "price_out": 20,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-carbon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-10-28; High is the highest effort AA lists for it",
+   "bench": {
+    "frontiercode": 40.6,
+    "terminalbench": 66.2,
+    "automationbench": 77.8,
+    "gdppdf": 28.4,
+    "omniscience": 53.5
+   },
+   "output_tokens_k": 122.8,
+   "input_tokens_per_task_m": 11.0
   },
   {
    "id": "claude-opus-5.5",
@@ -67,16 +112,17 @@
    "aa_index": 59,
    "price_in": 4,
    "price_out": 20,
-   "token_multiplier": 1.3,
+   "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
     "frontiercode": 46.9,
     "terminalbench": 59.1,
     "automationbench": 69.5,
     "gdppdf": 26.2,
-    "omniscience": 48
+    "omniscience": 48.1
    },
-   "output_tokens_k": 173
+   "output_tokens_k": 173.3,
+   "input_tokens_per_task_m": 24.1
   },
   {
    "id": "gpt-6.2-sol",
@@ -93,9 +139,10 @@
     "terminalbench": 60.1,
     "automationbench": 71.3,
     "gdppdf": 30.0,
-    "omniscience": 40
+    "omniscience": 40.4
    },
-   "output_tokens_k": 40
+   "output_tokens_k": 40.4,
+   "input_tokens_per_task_m": 3.1
   },
   {
    "id": "claude-sonnet-5.5",
@@ -105,16 +152,37 @@
    "aa_index": 55,
    "price_in": 2,
    "price_out": 10,
-   "token_multiplier": 1.3,
+   "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
     "frontiercode": 41.9,
     "terminalbench": 65.2,
     "automationbench": 71.8,
     "gdppdf": 25.8,
-    "omniscience": 30
+    "omniscience": 30.5
    },
-   "output_tokens_k": 285
+   "output_tokens_k": 285.4,
+   "input_tokens_per_task_m": 49.7
+  },
+  {
+   "id": "gemini-4-hydrogen",
+   "name": "Gemini 4 Hydrogen (Xhigh)",
+   "vendor": "Google",
+   "open": false,
+   "aa_index": 54,
+   "price_in": 1.5,
+   "price_out": 7.5,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemini-4-hydrogen (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-12",
+   "bench": {
+    "frontiercode": 39.0,
+    "terminalbench": 55.1,
+    "automationbench": 76.1,
+    "gdppdf": 27.6,
+    "omniscience": 46.3
+   },
+   "output_tokens_k": 154.4,
+   "input_tokens_per_task_m": 16.6
   },
   {
    "id": "claude-haiku-5.5",
@@ -124,16 +192,17 @@
    "aa_index": 37,
    "price_in": 0.1,
    "price_out": 0.5,
-   "token_multiplier": 1.3,
+   "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing (prompts <=100K tokens)",
    "bench": {
     "frontiercode": 34.9,
     "terminalbench": 33.3,
-    "automationbench": null,
+    "automationbench": 35.4,
     "gdppdf": 20.8,
-    "omniscience": 12
+    "omniscience": 12.3
    },
-   "output_tokens_k": 226
+   "output_tokens_k": 226.0,
+   "input_tokens_per_task_m": 23.8
   },
   {
    "id": "kimi-k3.1-pro",
@@ -143,7 +212,8 @@
    "aa_index": 47,
    "total_b": 2800,
    "active_b": 104,
-   "colibri": "partial (K3 supported, K3.1 not listed)",
+   "colibri": true,
+   "colibri_note": "Kimi K3 engine, K3.1 Pro listed",
    "price_in": 2.0,
    "price_out": 10.0,
    "token_multiplier": 1.0,
@@ -153,9 +223,10 @@
     "terminalbench": 68.2,
     "automationbench": 73.3,
     "gdppdf": 31.4,
-    "omniscience": 30
+    "omniscience": 29.9
    },
-   "output_tokens_k": 72
+   "output_tokens_k": 72.2,
+   "input_tokens_per_task_m": 10.9
   },
   {
    "id": "tencent-hy4",
@@ -165,7 +236,7 @@
    "aa_index": 35,
    "total_b": 774,
    "active_b": 50.2,
-   "colibri": "no",
+   "colibri": false,
    "price_in": 0.834,
    "price_out": 2.501,
    "token_multiplier": 1.0,
@@ -175,31 +246,34 @@
     "terminalbench": 37.9,
     "automationbench": 65.6,
     "gdppdf": 21.6,
-    "omniscience": 5
+    "omniscience": 5.4
    },
-   "output_tokens_k": 78
+   "output_tokens_k": 78.1,
+   "input_tokens_per_task_m": 8.8
   },
   {
-   "id": "deepseek-v4.1-flash",
-   "name": "DeepSeek V4.1 Flash (Max)",
+   "id": "deepseek-v4.1-flash-1214",
+   "name": "DeepSeek V4.1 Flash 1214 (Max)",
    "vendor": "DeepSeek",
    "open": true,
-   "aa_index": 32,
+   "aa_index": 41,
    "total_b": 552,
    "active_b": 16,
-   "colibri": "yes",
+   "colibri": true,
+   "colibri_note": "DeepSeek V4.1 Flash engine; the 1214 checkpoint has the same architecture",
    "price_in": 0.3,
    "price_out": 1.2,
    "token_multiplier": 1.0,
-   "price_source": "OpenRouter (peak rate; off-peak ~50% cheaper)",
+   "price_source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash (DeepSeek first-party price, read 2026-12-16); MIT weights https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214, AA results 2026-12-15; replaces the 1017 checkpoint (index 32)",
    "bench": {
-    "frontiercode": 28.2,
-    "terminalbench": 32.3,
-    "automationbench": 66.6,
-    "gdppdf": 17.2,
-    "omniscience": 1
+    "frontiercode": 28.4,
+    "terminalbench": 53.0,
+    "automationbench": 73.4,
+    "gdppdf": 22.8,
+    "omniscience": -0.5
    },
-   "output_tokens_k": 139
+   "output_tokens_k": 207.9,
+   "input_tokens_per_task_m": 43.0
   },
   {
    "id": "glm-5.3",
@@ -209,7 +283,7 @@
    "aa_index": 32,
    "total_b": 753,
    "active_b": 40,
-   "colibri": "yes",
+   "colibri": true,
    "price_in": 1.4,
    "price_out": 4.4,
    "token_multiplier": 1.0,
@@ -219,9 +293,10 @@
     "terminalbench": 40.9,
     "automationbench": 62.2,
     "gdppdf": 11.2,
-    "omniscience": 6
+    "omniscience": 6.0
    },
-   "output_tokens_k": null
+   "output_tokens_k": 119.0,
+   "input_tokens_per_task_m": 16.2
   },
   {
    "id": "mimo-v2.6-pro",
@@ -229,21 +304,22 @@
    "vendor": "Xiaomi",
    "open": true,
    "aa_index": 30,
-   "total_b": 1000,
+   "total_b": 1020,
    "active_b": 42,
-   "colibri": "yes",
-   "price_in": null,
-   "price_out": null,
+   "colibri": true,
+   "price_in": 0.435,
+   "price_out": 0.87,
    "token_multiplier": 1.0,
-   "price_source": "not collected yet",
+   "price_source": "https://artificialanalysis.ai/models/mimo-v2-6-pro (Xiaomi first-party price, read 2026-12-16)",
    "bench": {
     "frontiercode": 24.0,
     "terminalbench": 35.4,
     "automationbench": 58.6,
     "gdppdf": 19.2,
-    "omniscience": -4
+    "omniscience": -4.5
    },
-   "output_tokens_k": null
+   "output_tokens_k": 121.1,
+   "input_tokens_per_task_m": 12.1
   },
   {
    "id": "mistral-large-4",
@@ -251,21 +327,23 @@
    "vendor": "Mistral",
    "open": true,
    "aa_index": 26,
-   "total_b": 1100,
+   "total_b": 1050,
    "active_b": 52,
-   "colibri": "yes",
-   "price_in": null,
-   "price_out": null,
+   "colibri": true,
+   "colibri_note": "GLM-5.2/5.3 engine or GGUF",
+   "price_in": 0.7,
+   "price_out": 2.1,
    "token_multiplier": 1.0,
-   "price_source": "not collected yet",
+   "price_source": "https://artificialanalysis.ai/models/mistral-large-4 (Mistral first-party price, read 2026-12-16)",
    "bench": {
     "frontiercode": 15.0,
     "terminalbench": 24.7,
     "automationbench": 57.8,
     "gdppdf": 17.6,
-    "omniscience": 5
+    "omniscience": 5.1
    },
-   "output_tokens_k": 82
+   "output_tokens_k": 82.0,
+   "input_tokens_per_task_m": 12.8
   },
   {
    "id": "qwen3.8-27b",
@@ -276,19 +354,21 @@
    "total_b": 27,
    "active_b": 27,
    "dense": true,
-   "colibri": "yes",
-   "price_in": null,
-   "price_out": null,
+   "colibri": true,
+   "colibri_note": "dense, Qwen3.6 engine or GGUF",
+   "price_in": 0.5,
+   "price_out": 3,
    "token_multiplier": 1.0,
-   "price_source": "not collected yet",
+   "price_source": "https://artificialanalysis.ai/models/qwen3-8-27b (Alibaba first-party price, read 2026-12-16)",
    "bench": {
     "frontiercode": 14.9,
     "terminalbench": 5.6,
     "automationbench": 48.2,
     "gdppdf": 16.4,
-    "omniscience": -6
+    "omniscience": -6.4
    },
-   "output_tokens_k": null
+   "output_tokens_k": 110.0,
+   "input_tokens_per_task_m": 15.9
   },
   {
    "id": "nemotron-3.5-super",
@@ -298,19 +378,20 @@
    "aa_index": 14,
    "total_b": 120,
    "active_b": 12,
-   "colibri": "no",
-   "price_in": null,
-   "price_out": null,
+   "colibri": false,
+   "price_in": 0.15,
+   "price_out": 0.5,
    "token_multiplier": 1.0,
-   "price_source": "not collected yet",
+   "price_source": "https://artificialanalysis.ai/models/nemotron-3-5-super-vl (median provider price, read 2026-12-16)",
    "bench": {
     "frontiercode": 6.1,
-    "terminalbench": 0.0,
+    "terminalbench": 0,
     "automationbench": 14.8,
     "gdppdf": 8.0,
-    "omniscience": -3
+    "omniscience": -2.9
    },
-   "output_tokens_k": 81
+   "output_tokens_k": 81.4,
+   "input_tokens_per_task_m": 5.8
   },
   {
    "id": "qwen3.6-35b-a3b",
@@ -320,7 +401,7 @@
    "aa_index": null,
    "total_b": 35,
    "active_b": 3,
-   "colibri": "yes",
+   "colibri": true,
    "price_in": null,
    "price_out": null,
    "token_multiplier": 1.0,
@@ -336,7 +417,7 @@
    "aa_index": 38,
    "total_b": 1100,
    "active_b": 55,
-   "colibri": "no",
+   "colibri": false,
    "price_in": 1.0,
    "price_out": 3.0,
    "token_multiplier": 1.0,
@@ -346,9 +427,10 @@
     "terminalbench": 49.0,
     "automationbench": 69.0,
     "gdppdf": 16.2,
-    "omniscience": 19
+    "omniscience": 19.1
    },
-   "output_tokens_k": 141
+   "output_tokens_k": 141.1,
+   "input_tokens_per_task_m": 23.6
   },
   {
    "id": "ernie-5.5-flash-preview",
@@ -358,13 +440,20 @@
    "aa_index": 31,
    "total_b": 280,
    "active_b": 14,
-   "colibri": "no",
-   "price_in": null,
-   "price_out": null,
+   "colibri": false,
+   "price_in": 0.28,
+   "price_out": 1.13,
    "token_multiplier": 1.0,
-   "price_source": "free preview on OpenRouter, no list price; Apache 2.0 weights released 2026-11-24",
-   "bench": {},
-   "output_tokens_k": null
+   "price_source": "https://artificialanalysis.ai/models/ernie-5-5-flash (Baidu first-party price, read 2026-12-16)",
+   "bench": {
+    "frontiercode": 22.6,
+    "terminalbench": 30.3,
+    "automationbench": 70.6,
+    "gdppdf": 9.2,
+    "omniscience": 5.8
+   },
+   "output_tokens_k": 137.9,
+   "input_tokens_per_task_m": 18.6
   },
   {
    "id": "inkling-2-small",
@@ -374,7 +463,8 @@
    "aa_index": 31,
    "total_b": 594,
    "active_b": 17,
-   "colibri": "no (Inkling and Inkling-Small only)",
+   "colibri": true,
+   "colibri_note": "GGUF (unsloth)",
    "price_in": 0.3,
    "price_out": 1.0,
    "token_multiplier": 1.0,
@@ -384,9 +474,10 @@
     "terminalbench": 13.6,
     "automationbench": 45.6,
     "gdppdf": 25.2,
-    "omniscience": 16
+    "omniscience": 16.1
    },
-   "output_tokens_k": 150
+   "output_tokens_k": 149.8,
+   "input_tokens_per_task_m": 29.6
   },
   {
    "id": "qwen4-35b-a3b",
@@ -396,7 +487,8 @@
    "aa_index": 25,
    "total_b": 35,
    "active_b": 3,
-   "colibri": "no",
+   "colibri": true,
+   "colibri_note": "Qwen3.8-Flash-Next engine or GGUF",
    "price_in": 0.06,
    "price_out": 0.36,
    "token_multiplier": 1.0,
@@ -406,9 +498,10 @@
     "terminalbench": 21.2,
     "automationbench": 57.9,
     "gdppdf": 15.6,
-    "omniscience": 2
+    "omniscience": 2.4
    },
-   "output_tokens_k": 205
+   "output_tokens_k": 205.1,
+   "input_tokens_per_task_m": 27.0
   },
   {
    "id": "ling-3.2-flash",
@@ -418,19 +511,113 @@
    "aa_index": 33,
    "total_b": 560,
    "active_b": 25,
-   "colibri": "no",
-   "price_in": null,
-   "price_out": null,
+   "colibri": false,
+   "price_in": 0.075,
+   "price_out": 0.22,
    "token_multiplier": 1.0,
-   "price_source": "free (rate-limited) on OpenRouter, no list price; MIT weights on https://huggingface.co/inclusionAI/Ling-3.2-flash (AA model page still says proprietary as of 2026-12-07)",
+   "price_source": "https://artificialanalysis.ai/models/ling-3-2-flash (InclusionAI first-party price, read 2026-12-16)",
    "bench": {
     "frontiercode": 17.4,
     "terminalbench": 35.4,
     "automationbench": 64.4,
     "gdppdf": 24.8,
-    "omniscience": 8
+    "omniscience": 8.2
    },
-   "output_tokens_k": 189
+   "output_tokens_k": 188.7,
+   "input_tokens_per_task_m": 41.5
+  },
+  {
+   "id": "mistral-5-flash-preview",
+   "name": "Mistral 5 Flash Preview (Max)",
+   "vendor": "Mistral",
+   "open": true,
+   "aa_index": 40,
+   "total_b": 422.1,
+   "active_b": 24.1,
+   "colibri": false,
+   "colibri_note": "no colibri engine (README read 2026-12-18); llama.cpp runs it (ggml-org GGUF, MXFP4 experts)",
+   "price_in": 0.21,
+   "price_out": 0.6,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/mistral-5-0-flash (Mistral first-party price, read 2026-12-18; OpenRouter lists the same price before a 50% launch discount); preview weights released 2026-12-17: https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview; Mistral 5 Ecosystem Open-Weight License: a Model-as-a-Service business or an organization with revenue above $1B needs a commercial license",
+   "bench": {
+    "frontiercode": 24.9,
+    "terminalbench": 44.4,
+    "automationbench": 71.4,
+    "gdppdf": 27.0,
+    "omniscience": 8.2
+   },
+   "output_tokens_k": 112.6,
+   "input_tokens_per_task_m": 23.9
+  },
+  {
+   "id": "mistral-5-nano-preview",
+   "name": "Mistral 5 Nano Preview (Max)",
+   "vendor": "Mistral",
+   "open": true,
+   "aa_index": 36,
+   "total_b": 95.2,
+   "active_b": 6.7,
+   "colibri": false,
+   "colibri_note": "no colibri engine (README read 2026-12-18); llama.cpp runs it (ggml-org GGUF, MXFP4 experts)",
+   "price_in": 0.105,
+   "price_out": 0.3,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/mistral-5-0-nano (Mistral first-party price, read 2026-12-18; OpenRouter lists the same price before a 50% launch discount); preview weights released 2026-12-17: https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview; Mistral 5 Ecosystem Open-Weight License: a Model-as-a-Service business or an organization with revenue above $1B needs a commercial license",
+   "bench": {
+    "frontiercode": 28.2,
+    "terminalbench": 32.8,
+    "automationbench": 70.2,
+    "gdppdf": 23.6,
+    "omniscience": 5.5
+   },
+   "output_tokens_k": 115.4,
+   "input_tokens_per_task_m": 28.0
+  },
+  {
+   "id": "gemma-4-31b",
+   "name": "Gemma 4 31B (Reasoning)",
+   "vendor": "Google",
+   "open": true,
+   "aa_index": null,
+   "total_b": 30.7,
+   "active_b": 30.7,
+   "dense": true,
+   "colibri": false,
+   "colibri_note": "dense; not listed in the colibri README, runs in llama.cpp",
+   "price_in": 0.15,
+   "price_out": 0.4,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemma-4-31b/providers (median of the 9 provider prices AA lists, read 2026-12-19, Google's free tier counted as in AA's own medians; OpenRouter: $0.20/$0.40); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-31B-it (Apache 2.0)",
+   "bench": {
+    "frontiercode": 0.0,
+    "terminalbench": 0.0,
+    "automationbench": 8.8,
+    "omniscience": -48.5
+   },
+   "output_tokens_k": null
+  },
+  {
+   "id": "gemma-4-26b-a4b",
+   "name": "Gemma 4 26B A4B (Reasoning)",
+   "vendor": "Google",
+   "open": true,
+   "aa_index": null,
+   "total_b": 25.2,
+   "active_b": 3.8,
+   "colibri": false,
+   "colibri_note": "not listed in the colibri README; runs in llama.cpp",
+   "price_in": 0.08,
+   "price_out": 0.3,
+   "token_multiplier": 1.0,
+   "price_source": "https://artificialanalysis.ai/models/gemma-4-26b-a4b (AA median provider price, read 2026-12-19; OpenRouter: $0.033/$0.12); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-26B-A4B-it (Apache 2.0)",
+   "bench": {
+    "frontiercode": 0.0,
+    "terminalbench": 0.0,
+    "automationbench": 3.9,
+    "omniscience": -52.0
+   },
+   "output_tokens_k": null
   }
  ]
 }
