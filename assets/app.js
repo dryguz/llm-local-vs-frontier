@@ -1,21 +1,22 @@
-import { taskLocal, taskApi, estimateLocal, DEFAULTS } from "./engine.js?v=0.8";
+import { taskLocal, taskApi, taskTokens, estimateLocal, DEFAULTS } from "./engine.js?v=0.9";
 
 // A use case = token profile (drives time & cost) + the quality metric that matters for it.
 // Token profiles are estimates. 5000 words ≈ 6.7k tokens (≈1.33 tokens/word in English).
-// singleCall: the profile covers one model call, while the real task is an agent loop of many calls.
+// steps > 1: an agent run. Step 1 sends inputTokens; every later step appends the previous step's output
+// (answer + reasoning per step) and a tool result (toolTokens) and sends the whole context again.
 const USECASES = {
-  brief:   { label: "Daily brief: 20 sites → 200 words", metric: "longdoc",
-             inputTokens: 7000, outputTokens: 270, reasoningTokens: 1500 },
-  doc:     { label: "Analyse a 50-page document", metric: "longdoc",
-             inputTokens: 33000, outputTokens: 800, reasoningTokens: 2000 },
-  coding:  { label: "Coding agent: one model call", metric: "coding", singleCall: true,
-             inputTokens: 15000, outputTokens: 1000, reasoningTokens: 2000 },
-  agent:   { label: "Agentic workflow: one model call", metric: "agentic", singleCall: true,
-             inputTokens: 20000, outputTokens: 500, reasoningTokens: 3000 },
-  qa:      { label: "Quick question from model knowledge", metric: "reliability",
-             inputTokens: 500, outputTokens: 300, reasoningTokens: 500 },
-  general: { label: "General use (overall index)", metric: "overall",
-             inputTokens: 3000, outputTokens: 500, reasoningTokens: 1000 }
+  brief:   { label: "Daily brief: 20 sites → 200 words", metric: "longdoc", steps: 1,
+             inputTokens: 7000, toolTokens: 0, outputTokens: 270, reasoningTokens: 1500 },
+  doc:     { label: "Analyse a 50-page document", metric: "longdoc", steps: 1,
+             inputTokens: 33000, toolTokens: 0, outputTokens: 800, reasoningTokens: 2000 },
+  coding:  { label: "Coding agent run (40 steps)", metric: "coding", steps: 40,
+             inputTokens: 15000, toolTokens: 2500, outputTokens: 300, reasoningTokens: 1000 },
+  agent:   { label: "Agentic workflow run (25 steps)", metric: "agentic", steps: 25,
+             inputTokens: 20000, toolTokens: 3000, outputTokens: 200, reasoningTokens: 1200 },
+  qa:      { label: "Quick question from model knowledge", metric: "reliability", steps: 1,
+             inputTokens: 500, toolTokens: 0, outputTokens: 300, reasoningTokens: 500 },
+  general: { label: "General use (overall index)", metric: "overall", steps: 1,
+             inputTokens: 3000, toolTokens: 0, outputTokens: 500, reasoningTokens: 1000 }
 };
 // Units of 1 USD. Fallback only — replaced by live ECB (Frankfurter) or NBP rates when reachable.
 const FALLBACK_FX = { USD: 1, EUR: 0.87, PLN: 3.70 };
@@ -24,14 +25,14 @@ const DEFAULT_KWH = { value: 1.04, cur: "PLN" };
 
 const avg = (...xs) => xs.some(x => x == null) ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
 const METRICS = {
-  overall:     { label: "Overall intelligence", short: "AA index", axis: "AA Intelligence Index v5.0.2", get: m => m.aa_index,
+  overall:     { label: "Overall intelligence", short: "AA index", axis: "AA Intelligence Index v5.1", get: m => m.aa_index,
                  note: "Weighted mix of 9 evaluations: knowledge work, coding, science, general knowledge." },
   coding:      { label: "Coding", short: "Coding", axis: "Coding score (%)", get: m => avg(m.bench?.frontiercode, m.bench?.terminalbench),
                  note: "Mean of FrontierCode-AA 2.0 (merge-worthy changes in real repos) and Terminal-Bench 4.1 (agentic terminal work)." },
-  agentic:     { label: "Agentic workflows", short: "Agentic", axis: "AutomationBench-AA (%)", get: m => m.bench?.automationbench,
-                 note: "AutomationBench-AA: share of objectives completed in simulated SaaS workflows using tools." },
-  longdoc:     { label: "Long documents", short: "Long docs", axis: "GDP.pdf all-pass rate (%)", get: m => m.bench?.gdppdf,
-                 note: "GDP.pdf: reasoning over long real-world professional documents; a task counts only if every criterion passes. Closest available proxy for summarising sources — no AA benchmark measures faithfulness to provided text directly." },
+  agentic:     { label: "Agentic workflows", short: "Agentic", axis: "AutomationBench-AA 1.5 (%)", get: m => m.bench?.automationbench,
+                 note: "AutomationBench-AA 1.5: share of objectives completed in simulated SaaS workflows using REST API tools; a task that triggers a guardrail violation scores zero." },
+  longdoc:     { label: "Long documents", short: "Long docs", axis: "GDP.pdf v1.1 all-pass rate (%)", get: m => m.bench?.gdppdf,
+                 note: "GDP.pdf v1.1: free-form answers grounded in long real-world PDFs, graded by an agentic rubric judge; a task counts only if every criterion passes. Closest available proxy for summarising sources — no AA benchmark measures faithfulness to provided text directly." },
   reliability: { label: "Knowledge reliability (no sources)", short: "Knowledge", axis: "AA-Omniscience net score", get: m => m.bench?.omniscience,
                  note: "AA-Omniscience net score: closed-book factual questions, correct minus hallucinated answers (−100…100); abstaining beats guessing. Measures what the model knows by itself, not faithfulness to documents you provide." }
 };
@@ -87,6 +88,7 @@ async function loadFx() {
 function applyUseCase(k) {
   const u = USECASES[k]; if (!u) return;
   $("inTok").value = u.inputTokens; $("outTok").value = u.outputTokens; $("reasonTok").value = u.reasoningTokens;
+  $("steps").value = u.steps; $("toolTok").value = u.toolTokens;
   $("metric").value = u.metric;
 }
 // editing tokens or metric by hand turns the use case into "Custom"
@@ -98,11 +100,11 @@ function syncKwh() {
   $("kwhLabel").textContent = `Electricity [${cur()}/kWh]`;
 }
 $("usecase").onchange = e => { applyUseCase(e.target.value); render(); };
-for (const id of ["inTok", "outTok", "reasonTok", "metric"]) $(id).oninput = toCustom;
+for (const id of ["inTok", "outTok", "reasonTok", "steps", "toolTok", "metric"]) $(id).oninput = toCustom;
 $("hw").onchange = () => { syncPower(); render(); };
 $("cur").onchange = () => { syncKwh(); render(); };
 $("kwh").oninput = () => { kwhUSD = +$("kwh").value / fx[cur()]; render(); };
-for (const id of ["mode", "power", "runs", "onlyRunnable", "verbosity"]) $(id).oninput = render;
+for (const id of ["mode", "power", "runs", "onlyRunnable", "verbosity", "kvReuse", "promptCache"]) $(id).oninput = render;
 
 // tabs (hash-routed so links and the back button work)
 function showTab() {
@@ -122,6 +124,8 @@ function state() {
     hw, mode: $("mode").value, runs: +$("runs").value,
     // all costs computed in USD, converted only for display
     scen: { inputTokens: +$("inTok").value, outputTokens: +$("outTok").value, reasoningTokens: +$("reasonTok").value,
+            steps: Math.max(1, Math.round(+$("steps").value || 1)), toolTokens: +$("toolTok").value,
+            kvReuse: $("kvReuse").checked, promptCache: $("promptCache").checked,
             pricePerKWh: kwhUSD, fx: 1, useVerbosity: $("verbosity").checked }
   };
 }
@@ -133,7 +137,7 @@ function money(usd) {
   const d = x === 0 ? 0 : x < 0.01 ? 4 : x < 10 ? 2 : 0;
   return new Intl.NumberFormat("en", { style: "currency", currency: cur(), minimumFractionDigits: d, maximumFractionDigits: d }).format(x);
 }
-const dur = s => s == null ? "—" : s < 60 ? `${s.toFixed(0)} s` : s < 3600 ? `${(s / 60).toFixed(1)} min` : `${(s / 3600).toFixed(1)} h`;
+const dur = s => s == null ? "—" : s < 60 ? `${s.toFixed(0)} s` : s < 3600 ? `${(s / 60).toFixed(1)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
 const tps = v => v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
 const q = v => v == null ? "—" : Number.isInteger(v) ? `${v}` : v.toFixed(1);
 
@@ -165,7 +169,8 @@ function tiles(st, R) {
     ["30 min local, electricity", money(halfHourUSD), `${st.hw.power_w} W × 0.5 h`],
     bestLocal
       ? [`Local: ${bestLocal.m.name.replace(/ \(.*\)/, "")}`, `${dur(bestLocal.loc.totalS)} · ${money(bestLocal.loc.cost)}`,
-         `best ${/^[A-Z]{2}/.test(M.short) ? M.short : M.short.toLowerCase()} score that runs here: ${q(score(bestLocal.m))} · ${money(bestLocal.loc.cost * st.runs)}/month`]
+         `best ${/^[A-Z]{2}/.test(M.short) ? M.short : M.short.toLowerCase()} score that runs here: ${q(score(bestLocal.m))} · ${money(bestLocal.loc.cost * st.runs)}/month · ` +
+         (bestLocal.loc.totalS * st.runs > 30 * 86400 ? `<b>${st.runs} runs need ${dur(bestLocal.loc.totalS * st.runs)} of machine time, more than a month</b>` : `${dur(bestLocal.loc.totalS * st.runs)} of machine time/month`)]
       : ["Local", "—", "no scored model runs on this hardware"],
     cheapApi
       ? [`API: ${cheapApi.m.name.replace(/ \(.*\)/, "")}${cheapApi.m.open ? " (hosted)" : ""}`, money(cheapApi.api.cost),
@@ -181,14 +186,14 @@ function table(st, R) {
   const M = metric(), overall = $("metric").value === "overall";
   const cols = [["Model", "name"], ["AA index", "aa"]];
   if (!overall) cols.push([M.short, "q"]);
-  cols.push(["Weights", "type"], ["Verbosity", "verb"], ["Params (active)", "params"], ["Q4 size", "size"], ["Local tok/s", "tps"],
+  cols.push(["Weights", "type"], ["Verbosity", "verb"], ["Params (active)", "params"], ["Q4 size", "size"], ["Local tok/s (avg)", "tps"],
     ["Local time", "time"], ["Power/run", "cl"], ["API/run", "ca"], ["API/month", "cam"], ["Power/month", "clm"]);
   if (overall && sortKey === "q") sortKey = "aa";
   let data = R.map(({ m, api, loc }) => ({
     m, api, loc,
     name: m.name, verb: m.verbosity ?? -1, aa: m.aa_index ?? -999, q: M.get(m) ?? -999, type: m.open ? "open" : "frontier",
     params: m.total_b ?? 0, size: loc?.totalBytes ?? 0,
-    tps: loc?.ok ? loc.decodeTps : -1, time: loc?.ok ? loc.totalS : Infinity,
+    tps: loc?.ok ? loc.avgTps : -1, time: loc?.ok ? loc.totalS : Infinity,
     cl: loc?.ok ? loc.cost : Infinity, ca: api.ok ? api.cost : Infinity,
     cam: api.ok ? api.cost * st.runs : Infinity, clm: loc?.ok ? loc.cost * st.runs : Infinity
   }));
@@ -198,7 +203,7 @@ function table(st, R) {
   const body = data.map(d => {
     const k = d.m.open ? "openapi" : "frontier";
     const locCells = !d.m.open ? `<td class="na" colspan="4">closed weights</td>`
-      : d.loc.ok ? `<td>${tps(d.loc.decodeTps)}${d.loc.streaming ? (d.loc.hotCache ? " ⇅" : " ⇅*") : ""}</td><td>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
+      : d.loc.ok ? `<td title="${tps(d.loc.decodeTps)} tok/s at short context">${tps(d.loc.avgTps)}${d.loc.streaming ? (d.loc.hotCache ? " ⇅" : " ⇅*") : ""}${d.loc.ctxUnknown ? " †" : ""}</td><td>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
       : `<td class="bad" colspan="3">${d.loc.reason}</td>`;
     const sizeCell = d.m.open ? `<td>${d.loc?.totalBytes ? (d.loc.totalBytes / 1e9).toFixed(0) + " GB" : "—"}</td>` : "";
     return `<tr>
@@ -206,7 +211,7 @@ function table(st, R) {
       <td>${q(d.m.aa_index)}</td>${overall ? "" : `<td><b>${q(M.get(d.m))}</b></td>`}<td>${d.m.open ? "open" : "closed"}</td><td>${d.m.verbosity ? "×" + d.m.verbosity.toFixed(1) : "—"}</td>
       <td>${d.m.total_b ? `${d.m.total_b}B (${d.m.active_b}B)` : "—"}</td>
       ${sizeCell}${locCells}
-      <td>${d.api.ok ? money(d.api.cost) : "—"}</td>
+      <td>${d.api.ok ? money(d.api.cost) + (d.api.noCachePrice ? " ‡" : "") : "—"}</td>
       <td>${d.api.ok ? money(d.api.cost * st.runs) : "—"}</td>
       <td>${d.loc?.ok ? money(d.loc.cost * st.runs) : "—"}</td></tr>`;
   }).join("");
@@ -275,12 +280,16 @@ function chart(st, R) {
   $("chart").querySelectorAll("g[data-i]").forEach(el => {
     el.onmousemove = ev => {
       const p = pts[+el.dataset.i];
-      const extra = p.kind === "local"
-        ? `${tps(p.loc.decodeTps)} tok/s · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)})<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? (p.loc.hotCache ? " · streaming from SSD (colibri hot-expert cache)" : " · streaming from SSD without a hot-expert cache (colibri does not run this model)") : ""}`
-        : `${Math.round(p.api.inTok)} input tok, ${Math.round(p.api.outTok)} output tok`;
       const tk = (p.loc ?? p.api).tokens;
+      const kTok = v => v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : `${Math.round(v)}`;
+      const extra = p.kind === "local"
+        ? `${tps(p.loc.avgTps)} tok/s average (${tps(p.loc.decodeTps)} at short context) · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)}, generation ${dur(p.loc.decodeS)})` +
+          `<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? (p.loc.hotCache ? " · streaming from SSD (colibri hot-expert cache)" : " · streaming from SSD without a hot-expert cache (colibri does not run this model)") : ""}` +
+          (p.loc.ctxUnknown ? `<br>attention cost of long contexts not modelled (${p.m.ctx?.basis ?? "no config data"})` : `<br>KV cache ${(p.loc.kvBytes / 1e9).toFixed(1)} GB at ${kTok(tk.finalCtx)} tokens of context`)
+        : `${kTok(p.api.inTok)} input tok${p.api.cachedTok ? ` (${(100 * p.api.cachedTok / p.api.inTok).toFixed(0)}% at the cache-read price)` : ""}, ${kTok(p.api.outTok)} output tok` +
+          `<br>input ${money(p.api.inUsd)} · output ${money(p.api.outUsd)}${p.api.noCachePrice ? "<br>no cache price known: input billed at the full price" : ""}`;
       const verb = p.m.verbosity ? `reasoning ×${p.m.verbosity.toFixed(2)} (AA verbosity)` : "verbosity unknown (×1)";
-      tip.innerHTML = `<b>${p.m.name}</b><br>${KIND[p.kind].label}<br>${M.short} ${q(p.y)} · ${money(p.usd)} / run · ${money(p.usd * st.runs)} / month<br>${extra}<br>${Math.round(tk.reasoning)} reasoning tok · ${verb}`;
+      tip.innerHTML = `<b>${p.m.name}</b><br>${KIND[p.kind].label}<br>${M.short} ${q(p.y)} · ${money(p.usd)} / run · ${money(p.usd * st.runs)} / month<br>${extra}<br>${tk.steps > 1 ? `${tk.steps} steps · ` : ""}${Math.round(tk.reasoning)} reasoning tok${tk.steps > 1 ? " per step" : ""} · ${verb}`;
       tip.hidden = false; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 14 + "px";
     };
     el.onmouseleave = () => { tip.hidden = true; };
@@ -323,12 +332,30 @@ function gapByMetric() {
   $("gapByMetric").textContent = `Best open-weight vs best frontier score in the current data: ${parts.join(" · ")}.`;
 }
 
-// ---------- single-call warning for agent use cases ----------
-function scopeNote() {
-  const u = USECASES[$("usecase").value];
-  const xs = models.map(m => m.input_tokens_per_task_m).filter(v => v != null);
-  $("scopeNote").hidden = !u?.singleCall;
-  if (u?.singleCall) $("scopeNote").textContent = `This use case covers one model call. A real ${u.metric === "coding" ? "coding-agent" : "agent"} run repeats the call at every step and sends the growing context again each time: Artificial Analysis measured ${Math.min(...xs)}–${Math.max(...xs)} million input tokens per Intelligence Index task for the models here, mostly billed as cache hits. A full run costs and takes many times more than shown here, so these two use cases cannot settle local vs cloud for agent work.`;
+// ---------- agent runs: what one run means, and AA's measured reference ----------
+// share of input tokens AA billed at the cache-read price, from its cost split and the listed prices
+function aaCacheShare(m) {
+  const a = m.aa_task; if (!a || !m.price_cache_read) return null;
+  const read = a.cache_read_usd / m.price_cache_read, write = a.cache_write_usd / (m.price_in * (m.cache_write_mult ?? 1)), unc = a.uncached_usd / m.price_in;
+  return read / (read + write + unc);
+}
+function scopeNote(st) {
+  const t = taskTokens({}, st.scen);
+  $("scopeNote").hidden = t.steps < 2;
+  if (t.steps < 2) return;
+  const mt = v => `${(v / 1e6).toFixed(1)}M`, kt = v => `${Math.round(v / 1e3)}k`;
+  const xs = models.map(m => m.input_tokens_per_task_m).filter(v => v != null), sh = models.map(aaCacheShare).filter(v => v != null);
+  $("scopeNote").textContent = `One run = ${t.steps} model calls. The context grows from ${kt(t.c0)} to ${kt(t.finalCtx)} tokens, so the API bills ${mt(t.input)} input tokens per run` +
+    `${st.scen.promptCache ? `, ${(100 * t.cached / t.input).toFixed(0)}% of them at the cache-read price` : " at the full price (prompt caching off)"}` +
+    ` (shown for a model of median verbosity; verbose models write more per step). Locally, ${st.scen.kvReuse ? "each step processes only the new tool output, because the engine keeps its KV cache" : "every step processes the whole context again (KV-cache reuse off)"}, and generation slows as the cache grows. ` +
+    `For comparison, Artificial Analysis measured ${Math.min(...xs)}–${Math.max(...xs)}M input tokens per Intelligence Index task, ${Math.floor(100 * Math.min(...sh))}–${Math.round(100 * Math.max(...sh))}% of them billed as cache reads (Method & data tab).`;
+}
+function aaTasks() {
+  const rowsH = models.filter(m => m.aa_task).sort((a, b) => b.aa_task.usd - a.aa_task.usd).map(m => {
+    const sh = aaCacheShare(m), a = m.aa_task, inCost = a.cache_read_usd + a.cache_write_usd + a.uncached_usd;
+    return `<tr><td class="l"><span class="dot" style="background:${KIND[m.open ? "openapi" : "frontier"].color}"></span>${m.name}</td><td>${m.input_tokens_per_task_m ?? "—"}M</td><td>${sh == null ? "—" : (100 * sh).toFixed(1) + "%"}</td><td>${money(a.usd)}</td><td>${(100 * inCost / a.usd).toFixed(0)}%</td><td>${a.minutes == null ? "—" : a.minutes.toFixed(1)}</td></tr>`;
+  }).join("");
+  $("aaTasks").innerHTML = `<thead><tr><th class="l">Model</th><th>Input tokens / task</th><th>Billed as cache reads</th><th>Cost / task</th><th>Input share of cost</th><th>Minutes / task</th></tr></thead><tbody>${rowsH}</tbody>`;
 }
 
 // ---------- harness comparison (one horizontal bar chart per model, single series → no legend) ----------
@@ -352,16 +379,20 @@ function harness() {
 
 function sources() {
   const s = [
-    ["Artificial Analysis — leaderboard (Intelligence Index v5.0.2)", "https://artificialanalysis.ai/leaderboards/models"],
+    ["Artificial Analysis — leaderboard (Intelligence Index v5.1)", "https://artificialanalysis.ai/leaderboards/models"],
     ["Artificial Analysis — open weights models", "https://artificialanalysis.ai/models/open-source"],
     ["AA — FrontierCode-AA 2.0", "https://artificialanalysis.ai/evaluations/frontiercode-2-0"],
     ["AA — Terminal-Bench 4.1", "https://artificialanalysis.ai/evaluations/terminalbench-4-1"],
-    ["AA — AutomationBench-AA", "https://artificialanalysis.ai/evaluations/automationbench-aa"],
-    ["AA — GDP.pdf", "https://artificialanalysis.ai/evaluations/gdp-pdf"],
+    ["AA — AutomationBench-AA 1.5", "https://artificialanalysis.ai/evaluations/automationbench-aa"],
+    ["AA — GDP.pdf v1.1", "https://artificialanalysis.ai/evaluations/gdp-pdf"],
     ["AA — AA-Omniscience v1.1", "https://artificialanalysis.ai/evaluations/omniscience"],
     ["AA — output tokens per Intelligence Index task (verbosity)", "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index"],
     ["AA — Coding Agent Index, harness comparisons", "https://artificialanalysis.ai/agents/coding-agents"],
-    ["AA — Intelligence benchmarking methodology (sampling, harnesses)", "https://artificialanalysis.ai/methodology/intelligence-benchmarking"],
+    ["AA — Intelligence benchmarking methodology (sampling, harnesses, cache-hit accounting)", "https://artificialanalysis.ai/methodology/intelligence-benchmarking"],
+    ["AA — cost, cache-hit price and time per Intelligence Index task (model pages)", "https://artificialanalysis.ai/models/claude-fable-5-2"],
+    ["Hugging Face — model configs (attention layout, KV-cache size per token)", "https://huggingface.co/models"],
+    ["OpenRouter — cache read/write prices (API models endpoint)", "https://openrouter.ai/api/v1/models"],
+    ["llama.cpp server — cache_prompt (KV-cache reuse between requests)", "https://github.com/ggml-org/llama.cpp/tree/master/tools/server"],
     ["Epoch AI — open-weight models trail the closed frontier by ~4 months (Data Insight, 29 May 2026)", "https://epoch.ai/topics/open-models"],
     ["How far behind is open-source AI? (gap in months)", "https://yaroslavvb.github.io/artificial-analysis-oss-lag/"],
     ["colibri — README and measurements", "https://github.com/JustVugg/colibri"],
@@ -380,6 +411,6 @@ function sources() {
 function render() {
   $("fxHint").textContent = `1 USD = ${fx.EUR.toFixed(3)} EUR = ${fx.PLN.toFixed(3)} PLN (${fxNote}). Default electricity: Poland avg.`;
   const st = state(); const R = rows(st);
-  tiles(st, R); table(st, R); chart(st, R); scopeNote();
+  tiles(st, R); table(st, R); chart(st, R); scopeNote(st); aaTasks();
 }
 calibration(); gapByMetric(); harness(); sources(); render();
