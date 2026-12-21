@@ -21,6 +21,9 @@
 //   API: the repeated prefix is billed at the cache-read price, new tokens at the cache-write price.
 //   Local: the engine keeps its KV cache between steps (llama.cpp cache_prompt), so a step only processes
 //   the new tool result; without reuse it processes the whole context again.
+//
+// Correction: with experts on SSD the decode estimate is usually too fast. taskLocal's opts.ssdSlowdown multiplies the
+// generation time of streamed models; the page passes the median predicted/measured ratio (calibrationSpread).
 
 export const DEFAULTS = {
   bytesPerParam: 0.56,      // ~Q4_K_M / int4 group-scaled (≈4.5 bit)
@@ -155,11 +158,12 @@ export function taskLocal(model, hw, scen, opts = {}) {
   // Σ over steps of Σ_{i=1..perStep} (ctx_k + i) = perStep·Σ ctx_k + S·perStep(perStep+1)/2
   const ctxTokens = t.perStep * t.input + t.steps * t.perStep * (t.perStep + 1) / 2;
   const weightS = t.output * e.secPerToken, kvS = ctxTokens * kvPerTok * e.kvSecPerByte;
-  const decodeS = weightS + kvS;
+  const slow = e.streaming ? opts.ssdSlowdown ?? 1 : 1;
+  const decodeS = (weightS + kvS) * slow;
   const totalS = prefillS + decodeS;
   const kWh = (hw.power_w * totalS) / 3600 / 1000;
   const cost = kWh * scen.pricePerKWh;   // in the currency of pricePerKWh
-  return { ...e, prefillS, decodeS, kvS, totalS, kWh, cost, tokens: t,
+  return { ...e, decodeTps: e.decodeTps / slow, prefillS, decodeS, kvS: kvS * slow, totalS, kWh, cost, tokens: t,
            avgTps: t.output / decodeS, ctxUnknown: model.ctx?.kv_kb == null };
 }
 
@@ -171,8 +175,26 @@ export function taskApi(model, scen) {
   const pWrite = caching ? model.price_in * (model.cache_write_mult ?? 1) : model.price_in;
   const inUsd = (t.fresh * pWrite + t.cached * pRead) / 1e6, outUsd = t.output * model.price_out / 1e6;
   const usd = inUsd + outUsd;
-  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inUsd, outUsd, inTok: t.input, outTok: t.output,
+  // generation only, at AA's measured output speed; no network latency, queueing or tool time
+  const totalS = model.api_tps ? t.output / model.api_tps : null;
+  return { ok: true, usd, cost: usd * (scen.fx ?? 1), inUsd, outUsd, totalS, inTok: t.input, outTok: t.output,
            cachedTok: caching ? t.cached : 0, noCachePrice: caching && model.price_cache_read == null, tokens: t };
+}
+
+// Predictions for the measured points of data/calibration.json. ratio = predicted / measured tok/s (above 1: too optimistic).
+export function calibrate(points, hwById) {
+  return points.map(p => {
+    if (!p.hw_id || p.active_b == null) return { p, e: null, ratio: null };
+    const e = estimateLocal({ total_b: p.total_b, active_b: p.active_b }, hwById[p.hw_id], { ramOverrideGb: p.ram_override_gb, cold: p.cold });
+    return { p, e, ratio: e.decodeTps / ((p.measured_lo + p.measured_hi) / 2) };
+  });
+}
+// lowest, median and highest ratio of the points not used for fitting, for models in memory or streamed from SSD
+export function calibrationSpread(cal, streaming) {
+  const s = cal.filter(c => c.e && !c.p.fitted && c.e.streaming === streaming).map(c => c.ratio).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const k = s.length >> 1;
+  return { n: s.length, lo: s[0], med: s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2, hi: s[s.length - 1] };
 }
 
 export function fmtGB(b) { return `${(b / 1e9).toFixed(b < 10e9 ? 1 : 0)} GB`; }

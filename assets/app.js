@@ -1,22 +1,24 @@
-import { taskLocal, taskApi, taskTokens, estimateLocal, DEFAULTS } from "./engine.js?v=0.9";
+import { taskLocal, taskApi, taskTokens, calibrate, calibrationSpread, DEFAULTS } from "./engine.js?v=1.0";
+import { decide } from "./verdict.js?v=1.0";
 
 // A use case = token profile (drives time & cost) + the quality metric that matters for it.
 // Token profiles are estimates. 5000 words ≈ 6.7k tokens (≈1.33 tokens/word in English).
 // steps > 1: an agent run. Step 1 sends inputTokens; every later step appends the previous step's output
 // (answer + reasoning per step) and a tool result (toolTokens) and sends the whole context again.
+// limitS: default "longest wait" in seconds; a value of the #limit select.
 const USECASES = {
   brief:   { label: "Daily brief: 20 sites → 200 words", metric: "longdoc", steps: 1,
-             inputTokens: 7000, toolTokens: 0, outputTokens: 270, reasoningTokens: 1500 },
+             inputTokens: 7000, toolTokens: 0, outputTokens: 270, reasoningTokens: 1500, limitS: 300 },
   doc:     { label: "Analyse a 50-page document", metric: "longdoc", steps: 1,
-             inputTokens: 33000, toolTokens: 0, outputTokens: 800, reasoningTokens: 2000 },
+             inputTokens: 33000, toolTokens: 0, outputTokens: 800, reasoningTokens: 2000, limitS: 900 },
   coding:  { label: "Coding agent run (40 steps)", metric: "coding", steps: 40,
-             inputTokens: 15000, toolTokens: 2500, outputTokens: 300, reasoningTokens: 1000 },
+             inputTokens: 15000, toolTokens: 2500, outputTokens: 300, reasoningTokens: 1000, limitS: 3600 },
   agent:   { label: "Agentic workflow run (25 steps)", metric: "agentic", steps: 25,
-             inputTokens: 20000, toolTokens: 3000, outputTokens: 200, reasoningTokens: 1200 },
+             inputTokens: 20000, toolTokens: 3000, outputTokens: 200, reasoningTokens: 1200, limitS: 3600 },
   qa:      { label: "Quick question from model knowledge", metric: "reliability", steps: 1,
-             inputTokens: 500, toolTokens: 0, outputTokens: 300, reasoningTokens: 500 },
+             inputTokens: 500, toolTokens: 0, outputTokens: 300, reasoningTokens: 500, limitS: 60 },
   general: { label: "General use (overall index)", metric: "overall", steps: 1,
-             inputTokens: 3000, toolTokens: 0, outputTokens: 500, reasoningTokens: 1000 }
+             inputTokens: 3000, toolTokens: 0, outputTokens: 500, reasoningTokens: 1000, limitS: 300 }
 };
 // Units of 1 USD. Fallback only — replaced by live ECB (Frankfurter) or NBP rates when reachable.
 const FALLBACK_FX = { USD: 1, EUR: 0.87, PLN: 3.70 };
@@ -24,16 +26,19 @@ const FALLBACK_FX = { USD: 1, EUR: 0.87, PLN: 3.70 };
 const DEFAULT_KWH = { value: 1.04, cur: "PLN" };
 
 const avg = (...xs) => xs.some(x => x == null) ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
+// on: how a sentence names the metric. tie: score difference the benchmark cannot resolve, about one standard error of a
+// single score: 100 tasks near 50% → 5 points (GDP.pdf), 100 tasks near 80% → 4 (AutomationBench), mean of 132 and 66 tasks → 4
+// (coding), 3000 questions → 2 (Omniscience), weighted mix of 9 evaluations → about 2 (index). Task counts: AA methodology.
 const METRICS = {
-  overall:     { label: "Overall intelligence", short: "AA index", axis: "AA Intelligence Index v5.1", get: m => m.aa_index,
+  overall:     { label: "Overall intelligence", short: "AA index", axis: "AA Intelligence Index v5.1", on: "overall", tie: 2, get: m => m.aa_index,
                  note: "Weighted mix of 9 evaluations: knowledge work, coding, science, general knowledge." },
-  coding:      { label: "Coding", short: "Coding", axis: "Coding score (%)", get: m => avg(m.bench?.frontiercode, m.bench?.terminalbench),
+  coding:      { label: "Coding", short: "Coding", axis: "Coding score (%)", on: "on coding", tie: 4, get: m => avg(m.bench?.frontiercode, m.bench?.terminalbench),
                  note: "Mean of FrontierCode-AA 2.0 (merge-worthy changes in real repos) and Terminal-Bench 4.1 (agentic terminal work)." },
-  agentic:     { label: "Agentic workflows", short: "Agentic", axis: "AutomationBench-AA 1.5 (%)", get: m => m.bench?.automationbench,
+  agentic:     { label: "Agentic workflows", short: "Agentic", axis: "AutomationBench-AA 1.5 (%)", on: "on agentic workflows", tie: 4, get: m => m.bench?.automationbench,
                  note: "AutomationBench-AA 1.5: share of objectives completed in simulated SaaS workflows using REST API tools; a task that triggers a guardrail violation scores zero." },
-  longdoc:     { label: "Long documents", short: "Long docs", axis: "GDP.pdf v1.1 all-pass rate (%)", get: m => m.bench?.gdppdf,
+  longdoc:     { label: "Long documents", short: "Long docs", axis: "GDP.pdf v1.1 all-pass rate (%)", on: "on long documents", tie: 5, get: m => m.bench?.gdppdf,
                  note: "GDP.pdf v1.1: free-form answers grounded in long real-world PDFs, graded by an agentic rubric judge; a task counts only if every criterion passes. Closest available proxy for summarising sources — no AA benchmark measures faithfulness to provided text directly." },
-  reliability: { label: "Knowledge reliability (no sources)", short: "Knowledge", axis: "AA-Omniscience net score", get: m => m.bench?.omniscience,
+  reliability: { label: "Knowledge reliability (no sources)", short: "Knowledge", axis: "AA-Omniscience net score", on: "on knowledge without sources", tie: 2, get: m => m.bench?.omniscience,
                  note: "AA-Omniscience net score: closed-book factual questions, correct minus hallucinated answers (−100…100); abstaining beats guessing. Measures what the model knows by itself, not faithfulness to documents you provide." }
 };
 const KIND = {
@@ -41,6 +46,11 @@ const KIND = {
   openapi:  { label: "Open-weight via API (hosted)", color: "var(--s-openapi)" },
   local:    { label: "Open-weight local (electricity)", color: "var(--s-local)" }
 };
+// legend marker: same shape and colour as the chart point
+const swatch = k => k === "local"
+  ? `<svg class="sw" width="12" height="12" aria-hidden="true"><path d="M6,0 L12,11 L0,11 Z" fill="${KIND[k].color}"/></svg>`
+  : `<span class="dot" style="background:${KIND[k].color}${k === "openapi" ? ";border-radius:2px" : ""}"></span>`;
+const shortName = m => m.name.replace(/ \(.*\)/, "");
 
 const $ = id => document.getElementById(id);
 const [modelsJ, hwJ, calJ, harnessJ] = await Promise.all(
@@ -49,6 +59,9 @@ const models = modelsJ.models, hardware = hwJ.hardware;
 // verbosity factor: AA output tokens per task relative to the reference (median of AA's chart)
 const VREF = modelsJ._meta.verbosity?.reference_k;
 for (const m of models) m.verbosity = m.output_tokens_k && VREF ? m.output_tokens_k / VREF : null;
+// how far the engine is from independent colibri measurements
+const CAL = calibrate(calJ.points, Object.fromEntries(hardware.map(h => [h.id, h])));
+const SPREAD = { mem: calibrationSpread(CAL, false), ssd: calibrationSpread(CAL, true) };
 
 // ---------- state ----------
 let fx = { ...FALLBACK_FX }, fxNote = "fallback rates";
@@ -89,7 +102,7 @@ function applyUseCase(k) {
   const u = USECASES[k]; if (!u) return;
   $("inTok").value = u.inputTokens; $("outTok").value = u.outputTokens; $("reasonTok").value = u.reasoningTokens;
   $("steps").value = u.steps; $("toolTok").value = u.toolTokens;
-  $("metric").value = u.metric;
+  $("metric").value = u.metric; $("limit").value = u.limitS;
 }
 // editing tokens or metric by hand turns the use case into "Custom"
 const toCustom = () => { $("usecase").value = "custom"; render(); };
@@ -104,7 +117,7 @@ for (const id of ["inTok", "outTok", "reasonTok", "steps", "toolTok", "metric"])
 $("hw").onchange = () => { syncPower(); render(); };
 $("cur").onchange = () => { syncKwh(); render(); };
 $("kwh").oninput = () => { kwhUSD = +$("kwh").value / fx[cur()]; render(); };
-for (const id of ["mode", "power", "runs", "onlyRunnable", "verbosity", "kvReuse", "promptCache"]) $(id).oninput = render;
+for (const id of ["mode", "limit", "power", "runs", "onlyRunnable", "verbosity", "kvReuse", "promptCache"]) $(id).oninput = render;
 
 // tabs (hash-routed so links and the back button work)
 function showTab() {
@@ -121,7 +134,7 @@ $("moreBtn").onclick = () => {
 function state() {
   const hw = { ...hardware.find(h => h.id === $("hw").value), power_w: +$("power").value };
   return {
-    hw, mode: $("mode").value, runs: +$("runs").value,
+    hw, mode: $("mode").value, runs: +$("runs").value, limitS: +$("limit").value,
     // all costs computed in USD, converted only for display
     scen: { inputTokens: +$("inTok").value, outputTokens: +$("outTok").value, reasoningTokens: +$("reasonTok").value,
             steps: Math.max(1, Math.round(+$("steps").value || 1)), toolTokens: +$("toolTok").value,
@@ -139,45 +152,77 @@ function money(usd) {
 }
 const dur = s => s == null ? "—" : s < 60 ? `${s.toFixed(0)} s` : s < 3600 ? `${(s / 60).toFixed(1)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
 const tps = v => v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
+// for sentences and the comparison: no more digits than the estimate deserves
+const UNITS = [[86400, "days"], [3600, "h"], [60, "min"], [1, "s"]];
+const unitOf = s => UNITS.find(([u]) => s >= u * (u === 86400 ? 2 : 1)) ?? UNITS[3];
+const inUnit = (s, u) => { const x = s / u; return x >= 10 || u === 1 ? `${Math.max(1, Math.round(x))}` : `${+x.toFixed(1)}`; };
+const about = s => { const [u, n] = unitOf(s); return `${inUnit(s, u)} ${n}`; };
+const range = (lo, hi) => { const [b, bn] = unitOf(hi), [a, an] = lo >= b / 2 ? [b, bn] : unitOf(lo);
+  return a === b ? `${inUnit(lo, a)}–${inUnit(hi, a)} ${an}` : `${inUnit(lo, a)} ${an} – ${inUnit(hi, b)} ${bn}`; };
+// monthly and longer sums: below one cent there is nothing to compare
+const sum = usd => usd * fx[cur()] < 0.01 ? `under ${money(0.01 / fx[cur()])}` : money(usd);
 const q = v => v == null ? "—" : Number.isInteger(v) ? `${v}` : v.toFixed(1);
 
 // ---------- compute rows ----------
 function rows(st) {
-  return models.map(m => ({
-    m,
-    api: taskApi(m, st.scen),
-    loc: m.open ? taskLocal(m, st.hw, st.scen, { mode: st.mode }) : null
-  }));
+  return models.map(m => {
+    const loc = m.open ? taskLocal(m, st.hw, st.scen, { mode: st.mode, ssdSlowdown: SPREAD.ssd?.med }) : null;
+    return { m, api: taskApi(m, st.scen), loc, late: loc?.ok ? loc.totalS > st.limitS : false };
+  });
 }
 
-// ---------- tiles ----------
-function tiles(st, R) {
-  const M = metric();
-  const score = m => M.get(m);
-  const best = list => list.filter(m => score(m) != null).sort((a, b) => score(b) - score(a))[0];
-  const bF = best(models.filter(m => !m.open)), bO = best(models.filter(m => m.open));
-  const halfHourUSD = st.hw.power_w * 0.5 / 1000 * kwhUSD;
-  const bestLocal = R.filter(r => r.loc?.ok && score(r.m) != null).sort((a, b) => score(b.m) - score(a.m))[0];
-  // cloud counterpart of the local tile: cheapest API (frontier or hosted open-weight) scoring at least as high
-  // as the best model that runs here; with nothing runnable, at least as high as the best open-weight model
-  const floor = bestLocal ? score(bestLocal.m) : score(bO);
-  const cheapApi = R.filter(r => r.api?.ok && score(r.m) != null && score(r.m) >= floor)
-    .sort((a, b) => a.api.cost - b.api.cost || score(b.m) - score(a.m))[0];
-  const t = [
-    [`${M.short} gap`, `${q(score(bF))} vs ${q(score(bO))}`, `${bF.name.replace(/ \(.*\)/, "")} vs ${bO.name.replace(/ \(.*\)/, "")}`],
-    ["Open-weight lag", "≈ 4 months", "Epoch AI capability index, average Jan–May 2026 (published 29 May 2026)"],
-    ["30 min local, electricity", money(halfHourUSD), `${st.hw.power_w} W × 0.5 h`],
-    bestLocal
-      ? [`Local: ${bestLocal.m.name.replace(/ \(.*\)/, "")}`, `${dur(bestLocal.loc.totalS)} · ${money(bestLocal.loc.cost)}`,
-         `best ${/^[A-Z]{2}/.test(M.short) ? M.short : M.short.toLowerCase()} score that runs here: ${q(score(bestLocal.m))} · ${money(bestLocal.loc.cost * st.runs)}/month · ` +
-         (bestLocal.loc.totalS * st.runs > 30 * 86400 ? `<b>${st.runs} runs need ${dur(bestLocal.loc.totalS * st.runs)} of machine time, more than a month</b>` : `${dur(bestLocal.loc.totalS * st.runs)} of machine time/month`)]
-      : ["Local", "—", "no scored model runs on this hardware"],
-    cheapApi
-      ? [`API: ${cheapApi.m.name.replace(/ \(.*\)/, "")}${cheapApi.m.open ? " (hosted)" : ""}`, money(cheapApi.api.cost),
-         `cheapest API scoring ≥ ${q(floor)} (${bestLocal ? "best local" : "best open-weight"}): ${q(score(cheapApi.m))} · ${money(cheapApi.api.cost * st.runs)}/month`]
-      : ["API", "—", `no priced API model scores ≥ ${q(floor)}`]
+// ---------- verdict ----------
+function verdict(st, D) {
+  const M = metric(), { local: L, hosted: H, frontier: F, slower, nearest, cheaper } = D;
+  const within = isFinite(st.limitS) ? ` within ${$("limit").selectedOptions[0].text.replace(/ \(.*\)/, "")}` : "";
+  const time = r => `about ${about(r.t.likely)}` + (r.t.uncertain ? ` (anywhere from ${range(r.t.lo, r.t.hi).replace("–", " to ").replace(/ {2,}/g, " ")})` : "");
+  const name = r => `<b>${shortName(r.m)}</b>`;
+  const head = {
+    local: "Local can handle this.",
+    cloud: "Cloud, if quality matters.",
+    slow: `Cloud: this machine is too slow.`,
+    norun: "Cloud: no scored open model runs on this machine.",
+    nothing: `Nothing finishes${within}.`
+  }[D.kind];
+
+  const p = [], more = [];
+  if (L) p.push(`The best model this machine can run${within} is ${name(L)}: it scores ${q(L.s)} ${M.on} in ${time(L)}.`);
+  if (L && F) p.push(`${name(F)}, the best frontier model, scores ${q(F.s)}` +
+    (Math.abs(D.gap) <= M.tie ? ", a gap too small for this benchmark to tell them apart." : D.gap < 0 ? ", which is lower." : "."));
+  if (!L && nearest) p.push(`${D.kind === "nothing" ? "Neither a local nor a hosted model meets this limit" : `No scored open model finishes${within} here`}. Even the fastest on this machine, ${name(nearest)}, takes ${time(nearest)} and scores ${q(nearest.s)}.`);
+  if (!L && F) p.push(`${name(F)}, the best frontier model, scores ${q(F.s)} for ${money(F.api.cost)} a run.`);
+  if (D.money) {
+    const month = Math.abs(D.money.save) * st.runs;
+    more.push(D.money.verdict !== "unclear" && month * 36 < 1 ? "On price it makes no difference: the electricity costs about as much as a host charges for the same model."
+      : D.money.verdict === "saves" ? `Running it here instead of paying a host for the same model saves ${sum(month)} a month after electricity. That is ${sum(month * 36)} over three years, to set against the price of the machine.`
+      : D.money.verdict === "costs" ? `A host sells the same model for ${sum(month)} a month less than the electricity costs here, before counting the price of the machine.`
+      : D.money.verdict === "unclear" ? "Whether that beats a host's price for the same model is too uncertain to call."
+      : "A host charges the same for this model as the electricity costs here.");
+  }
+  if (slower) more.push(`If you can wait longer, ${name(slower)} scores ${q(slower.s)} here in ${time(slower)}.`);
+
+  // comparison: rows are the criteria, so each one reads across the options
+  const cols = [
+    { kind: "local", title: "On this machine", r: L, s: L?.s, t: L?.t.likely, cost: L?.loc.cost, none: D.kind === "norun" ? "Nothing runs" : `Nothing${within}`,
+      timeNote: L?.t.uncertain ? range(L.t.lo, L.t.hi) : "",
+      costNote: L?.t.uncertain ? `${money(L.t.costLo)}–${money(L.t.costHi)}` : "electricity",
+      monthNote: L ? `${about(L.loc.totalS * st.runs)} of machine time` : "" },
+    { kind: "openapi", title: L ? "Same model, hosted" : "Best open model, hosted", r: H, s: H?.s, t: H?.api.totalS, cost: H?.api.cost, none: L ? "No hosted price" : `None${within}` },
+    { kind: "frontier", title: "Best frontier model", r: F, s: F?.s, t: F?.api.totalS, cost: F?.api.cost, none: `None${within}` }
   ];
-  $("tiles").innerHTML = t.map(([k, v, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+  const have = cols.filter(c => c.r), top = Math.max(...have.map(c => c.s)), fast = Math.min(...have.map(c => c.t ?? Infinity)), low = Math.min(...have.map(c => c.cost));
+  const cell = (c, v, note, win) => c.r ? `<td${win ? ' class="win"' : ""}><span>${v}</span>${note ? `<small>${note}</small>` : ""}</td>` : `<td class="na">—</td>`;
+  const row = (label, f) => `<tr><th scope="row">${label}</th>${cols.map(f).join("")}</tr>`;
+  $("verdict").innerHTML = `<h2 class="answer" aria-live="polite">${head}</h2><div class="why"><p>${p.join(" ")}</p>${more.length ? `<p>${more.join(" ")}</p>` : ""}</div>
+    <table class="cmp"><thead><tr><td></td>${cols.map(c => `<th scope="col"><span class="opt">${swatch(c.kind)}${c.title}</span>${c.r ? `<b>${shortName(c.r.m)}</b>` : `<span class="none">${c.none}</span>`}</th>`).join("")}</tr></thead><tbody>
+    ${row(`Quality<small>${M.short}</small>`, c => cell(c, q(c.s), "", top - c.s <= M.tie))}
+    ${row("Time per run", c => cell(c, c.t == null ? "—" : about(c.t), c.t == null ? "no speed data" : c.timeNote, c.t != null && c.t === fast))}
+    ${row("Cost per run", c => cell(c, money(c.cost), c.costNote, c.cost === low))}
+    ${row(`Cost per month<small>${st.runs} run${st.runs === 1 ? "" : "s"}</small>`, c => cell(c, sum(c.cost * st.runs), c.monthNote, c.cost === low))}
+    </tbody></table>
+    ${cheaper ? `<p class="hint">Cheapest API scoring at least ${q(L?.s ?? H.s)}: ${shortName(cheaper.m)}${cheaper.m.open ? " (hosted)" : ""}, ${q(cheaper.s)}, ${money(cheaper.api.cost)} a run.</p>` : ""}
+    <p class="hint">Reasons to run locally that have no price here: your data stays on your machine, it works offline, and no provider can change or withdraw the model.</p>
+    <p class="hint">Bold marks the best option in each row; scores within ${M.tie} points count as equal. ${L?.t.uncertain ? "Local time and cost come with a range because the model streams from the SSD, where speed estimates are least certain. " : ""}The local score is the published one: 4-bit weights or a poor setup can lower it (<a href="#method">why</a>). Hosted time leaves out network latency and queueing.</p>`;
 }
 
 // ---------- table ----------
@@ -189,8 +234,8 @@ function table(st, R) {
   cols.push(["Weights", "type"], ["Verbosity", "verb"], ["Params (active)", "params"], ["Q4 size", "size"], ["Local tok/s (avg)", "tps"],
     ["Local time", "time"], ["Power/run", "cl"], ["API/run", "ca"], ["API/month", "cam"], ["Power/month", "clm"]);
   if (overall && sortKey === "q") sortKey = "aa";
-  let data = R.map(({ m, api, loc }) => ({
-    m, api, loc,
+  let data = R.map(({ m, api, loc, late }) => ({
+    m, api, loc, late,
     name: m.name, verb: m.verbosity ?? -1, aa: m.aa_index ?? -999, q: M.get(m) ?? -999, type: m.open ? "open" : "frontier",
     params: m.total_b ?? 0, size: loc?.totalBytes ?? 0,
     tps: loc?.ok ? loc.avgTps : -1, time: loc?.ok ? loc.totalS : Infinity,
@@ -203,7 +248,7 @@ function table(st, R) {
   const body = data.map(d => {
     const k = d.m.open ? "openapi" : "frontier";
     const locCells = !d.m.open ? `<td class="na" colspan="4">closed weights</td>`
-      : d.loc.ok ? `<td title="${tps(d.loc.decodeTps)} tok/s at short context">${tps(d.loc.avgTps)}${d.loc.streaming ? (d.loc.hotCache ? " ⇅" : " ⇅*") : ""}${d.loc.ctxUnknown ? " †" : ""}</td><td>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
+      : d.loc.ok ? `<td title="${tps(d.loc.decodeTps)} tok/s at short context">${tps(d.loc.avgTps)}${d.loc.streaming ? (d.loc.hotCache ? " ⇅" : " ⇅*") : ""}${d.loc.ctxUnknown ? " †" : ""}</td><td${d.late ? ' class="na"' : ""}>${dur(d.loc.totalS)}</td><td>${money(d.loc.cost)}</td>`
       : `<td class="bad" colspan="3">${d.loc.reason}</td>`;
     const sizeCell = d.m.open ? `<td>${d.loc?.totalBytes ? (d.loc.totalBytes / 1e9).toFixed(0) + " GB" : "—"}</td>` : "";
     return `<tr>
@@ -222,16 +267,16 @@ function table(st, R) {
 }
 
 // ---------- chart ----------
-function chart(st, R) {
+function chart(st, R, D) {
   const M = metric();
   $("metricNote").textContent = M.note;
   $("metricName").textContent = `Quality: ${M.label}`;
   const pts = [];
-  for (const { m, api, loc } of R) {
+  for (const { m, api, loc, late } of R) {
     const y = M.get(m);
     if (y == null) continue;
     if (api.ok) pts.push({ kind: m.open ? "openapi" : "frontier", x: api.cost * fx[cur()], usd: api.cost, y, m, api });
-    if (loc?.ok) pts.push({ kind: "local", x: loc.cost * fx[cur()], usd: loc.cost, y, m, loc });
+    if (loc?.ok) pts.push({ kind: "local", x: loc.cost * fx[cur()], usd: loc.cost, y, m, loc, late });
   }
   const W = 1000, ml = 52, mr = 170, mt = 16, mb = 44;
   // grow the chart so the right-hand labels keep ~12.5 units each instead of overlapping
@@ -260,19 +305,21 @@ function chart(st, R) {
   if (lab.length) lab[lab.length - 1].ly = Math.min(lab[lab.length - 1].ly, bottom);
   for (let i = lab.length - 2; i >= 0; i--) lab[i].ly = Math.min(lab[i].ly, lab[i + 1].ly - gap);      // pull back up
 
+  // faded points at the back, the compared ones on top
+  const picked = p => ({ local: D.local, openapi: D.hosted, frontier: D.frontier })[p.kind]?.m === p.m;
+  const depth = p => picked(p) ? 2 : p.late ? 0 : 1;
   let marks = "";
-  pts.forEach((p, i) => {
+  pts.map((p, i) => [p, i]).sort(([a], [b]) => depth(a) - depth(b)).forEach(([p, i]) => {
     const cx = X(p.x), cy = Y(p.y), c = KIND[p.kind].color;
     const shape = p.kind === "frontier" ? `<circle class="mark" cx="${cx}" cy="${cy}" r="6" fill="${c}"/>`
       : p.kind === "openapi" ? `<rect class="mark" x="${cx - 5.5}" y="${cy - 5.5}" width="11" height="11" rx="2" fill="${c}"/>`
       : `<path class="mark" d="M${cx},${cy - 7} L${cx + 7},${cy + 5} L${cx - 7},${cy + 5} Z" fill="${c}"/>`;
-    marks += `<g data-i="${i}">${shape}<circle cx="${cx}" cy="${cy}" r="14" fill="transparent"/></g>`;
+    marks += `<g data-i="${i}">${picked(p) ? `<circle class="pick" cx="${cx}" cy="${cy}" r="11"/>` : ""}<g${p.late ? ' class="late"' : ""}>${shape}</g><circle cx="${cx}" cy="${cy}" r="14" fill="transparent"/></g>`;
   });
   let labels = "";
   for (const { p, ly } of lab) {
-    const short = p.m.name.replace(/ \((Max|High|Xhigh|Reasoning)\)/, "");
     labels += `<line x1="${X(p.x) + 8}" y1="${Y(p.y)}" x2="${W - mr + 6}" y2="${ly}" stroke="var(--grid)"/>` +
-      `<text class="lbl" x="${W - mr + 10}" y="${ly + 4}">${short}${p.kind === "local" ? " ▲" : p.kind === "openapi" ? " ■" : ""}</text>`;
+      `<text class="lbl${p.late ? " late" : ""}" x="${W - mr + 10}" y="${ly + 4}">${shortName(p.m)}${p.kind === "local" ? " ▲" : p.kind === "openapi" ? " ■" : ""}</text>`;
   }
   $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart of ${M.label} versus cost">${g}<line class="axis" x1="${ml}" x2="${W - mr}" y1="${Y(0)}" y2="${Y(0)}"/>${labels}${marks}</svg>`;
 
@@ -286,7 +333,7 @@ function chart(st, R) {
         ? `${tps(p.loc.avgTps)} tok/s average (${tps(p.loc.decodeTps)} at short context) · time ${dur(p.loc.totalS)} (prompt ${dur(p.loc.prefillS)}, generation ${dur(p.loc.decodeS)})` +
           `<br>${p.loc.kWh.toFixed(3)} kWh${p.loc.streaming ? (p.loc.hotCache ? " · streaming from SSD (colibri hot-expert cache)" : " · streaming from SSD without a hot-expert cache (colibri does not run this model)") : ""}` +
           (p.loc.ctxUnknown ? `<br>attention cost of long contexts not modelled (${p.m.ctx?.basis ?? "no config data"})` : `<br>KV cache ${(p.loc.kvBytes / 1e9).toFixed(1)} GB at ${kTok(tk.finalCtx)} tokens of context`)
-        : `${kTok(p.api.inTok)} input tok${p.api.cachedTok ? ` (${(100 * p.api.cachedTok / p.api.inTok).toFixed(0)}% at the cache-read price)` : ""}, ${kTok(p.api.outTok)} output tok` +
+        : `${p.api.totalS == null ? "no speed data" : `time ${dur(p.api.totalS)} at ${p.m.api_tps.toFixed(0)} tok/s`}<br>${kTok(p.api.inTok)} input tok${p.api.cachedTok ? ` (${(100 * p.api.cachedTok / p.api.inTok).toFixed(0)}% at the cache-read price)` : ""}, ${kTok(p.api.outTok)} output tok` +
           `<br>input ${money(p.api.inUsd)} · output ${money(p.api.outUsd)}${p.api.noCachePrice ? "<br>no cache price known: input billed at the full price" : ""}`;
       const verb = p.m.verbosity ? `reasoning ×${p.m.verbosity.toFixed(2)} (AA verbosity)` : "verbosity unknown (×1)";
       tip.innerHTML = `<b>${p.m.name}</b><br>${KIND[p.kind].label}<br>${M.short} ${q(p.y)} · ${money(p.usd)} / run · ${money(p.usd * st.runs)} / month<br>${extra}<br>${tk.steps > 1 ? `${tk.steps} steps · ` : ""}${Math.round(tk.reasoning)} reasoning tok${tk.steps > 1 ? " per step" : ""} · ${verb}`;
@@ -294,33 +341,22 @@ function chart(st, R) {
     };
     el.onmouseleave = () => { tip.hidden = true; };
   });
-  const sw = k => k === "frontier" ? `<span class="dot" style="background:${KIND[k].color}"></span>`
-    : k === "openapi" ? `<span class="dot" style="background:${KIND[k].color};border-radius:2px"></span>`
-    : `<svg width="12" height="12"><path d="M6,0 L12,11 L0,11 Z" fill="${KIND[k].color}"/></svg>`;
-  $("legend").innerHTML = Object.keys(KIND).map(k => `<span>${sw(k)}${KIND[k].label}</span>`).join("");
+  $("legend").innerHTML = Object.keys(KIND).map(k => `<span>${swatch(k)}${KIND[k].label}</span>`).join("") +
+    `<span><svg class="sw" width="16" height="16" aria-hidden="true"><circle class="pick" cx="8" cy="8" r="7"/></svg>compared above</span>` + (pts.some(p => p.late) ? `<span class="late">faded: slower than your longest wait</span>` : "");
 }
 
 // ---------- calibration ----------
 function calibration() {
-  const hwById = Object.fromEntries(hardware.map(h => [h.id, h]));
   const FIT = { skew: "used to fit skew", cpu_efficiency: "used to set CPU efficiency" };
-  const indep = { mem: [], ssd: [] };
-  const rowsH = calJ.points.map(p => {
+  const rowsH = CAL.map(({ p, e, ratio }) => {
     const meas = p.measured_lo === p.measured_hi ? `${p.measured_lo}` : `${p.measured_lo}–${p.measured_hi}`;
-    if (!p.hw_id || p.active_b == null) return `<tr><td class="l">${p.label}</td><td>${meas}</td><td class="na">—</td><td class="na">—</td><td class="l na">${p.hw_note}</td></tr>`;
-    const e = estimateLocal({ total_b: p.total_b, active_b: p.active_b }, hwById[p.hw_id], { ramOverrideGb: p.ram_override_gb, cold: p.cold });
-    const ratio = e.decodeTps / ((p.measured_lo + p.measured_hi) / 2);
-    if (!p.fitted) indep[e.streaming ? "ssd" : "mem"].push(ratio);
+    if (!e) return `<tr><td class="l">${p.label}</td><td>${meas}</td><td class="na">—</td><td class="na">—</td><td class="l na">${p.hw_note}</td></tr>`;
     const cls = ratio > 2 || ratio < 0.5 ? "bad" : "";
     const note = [FIT[p.fitted], p.hw_note].filter(Boolean).join("; ");
     return `<tr><td class="l">${p.label}</td><td>${meas}</td><td>${tps(e.decodeTps)}</td><td class="${cls}">${ratio.toFixed(2)}×</td><td class="l">${note}</td></tr>`;
   }).join("");
-  const span = xs => {
-    if (!xs.length) return "none";
-    const s = [...xs].sort((a, b) => a - b), med = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-    return s.length === 1 ? `1 point, ${s[0].toFixed(2)}×` : `${s.length} points, ${s[0].toFixed(2)}× to ${s[s.length - 1].toFixed(2)}× (median ${med.toFixed(2)}×)`;
-  };
-  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Independent points only (fitted points excluded). Whole model in memory: ${span(indep.mem)}. Experts streamed from SSD: ${span(indep.ssd)}. Above 1× the engine is too optimistic. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency GPU/unified ${DEFAULTS.memEff.gpu}, CPU ${DEFAULTS.memEff.cpu}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
+  const span = s => !s ? "none" : s.n === 1 ? `1 point, ${s.lo.toFixed(2)}×` : `${s.n} points, ${s.lo.toFixed(2)}× to ${s.hi.toFixed(2)}× (median ${s.med.toFixed(2)}×)`;
+  $("cal").innerHTML = `<caption style="caption-side:bottom;text-align:left;color:var(--ink2);padding-top:8px">Independent points only (fitted points excluded). Whole model in memory: ${span(SPREAD.mem)}. Experts streamed from SSD: ${span(SPREAD.ssd)}. Above 1× the engine is too optimistic. Parameters: Q4 ≈ ${DEFAULTS.bytesPerParam} B/param, memory efficiency GPU/unified ${DEFAULTS.memEff.gpu}, CPU ${DEFAULTS.memEff.cpu}, SSD ${DEFAULTS.ssdEff}, skew ${DEFAULTS.skew}.</caption><thead><tr><th class="l">Configuration</th><th>Measured tok/s</th><th>Model tok/s</th><th>Model / measured</th><th class="l">Notes</th></tr></thead><tbody>${rowsH}</tbody>`;
 }
 
 // ---------- best open vs best frontier, per metric (method tab) ----------
@@ -389,7 +425,7 @@ function sources() {
     ["AA — output tokens per Intelligence Index task (verbosity)", "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index"],
     ["AA — Coding Agent Index, harness comparisons", "https://artificialanalysis.ai/agents/coding-agents"],
     ["AA — Intelligence benchmarking methodology (sampling, harnesses, cache-hit accounting)", "https://artificialanalysis.ai/methodology/intelligence-benchmarking"],
-    ["AA — cost, cache-hit price and time per Intelligence Index task (model pages)", "https://artificialanalysis.ai/models/claude-fable-5-2"],
+    ["AA — cost, cache-hit price, output speed and time per Intelligence Index task (model pages)", "https://artificialanalysis.ai/models/claude-fable-5-2"],
     ["Hugging Face — model configs (attention layout, KV-cache size per token)", "https://huggingface.co/models"],
     ["OpenRouter — cache read/write prices (API models endpoint)", "https://openrouter.ai/api/v1/models"],
     ["llama.cpp server — cache_prompt (KV-cache reuse between requests)", "https://github.com/ggml-org/llama.cpp/tree/master/tools/server"],
@@ -411,6 +447,7 @@ function sources() {
 function render() {
   $("fxHint").textContent = `1 USD = ${fx.EUR.toFixed(3)} EUR = ${fx.PLN.toFixed(3)} PLN (${fxNote}). Default electricity: Poland avg.`;
   const st = state(); const R = rows(st);
-  tiles(st, R); table(st, R); chart(st, R); scopeNote(st); aaTasks();
+  const D = decide(R, { score: metric().get, tie: metric().tie, limitS: st.limitS, spread: SPREAD.ssd });
+  verdict(st, D); table(st, R); chart(st, R, D); scopeNote(st); aaTasks();
 }
 calibration(); gapByMetric(); harness(); sources(); render();

@@ -24,7 +24,8 @@
   "cache_prices": "price_cache_read: AA's cache-hit price for the same provider as price_in (read 2026-12-19); cache_write_mult: price of writing new tokens to the cache relative to price_in, 1.25 for Anthropic and OpenAI per their OpenRouter listings (input_cache_write), 1.0 (no surcharge) where none is listed.",
   "aa_task": "aa_task: AA's measured cost of one Intelligence Index v5.1 task, split into cache reads, cache writes, uncached input and output, and its wall time in minutes (read 2026-12-19). AA combines provider token counts with live measurements of each model's typical cache-hit rate. Claude Haiku 5.5 is left out: its cost split does not match its listed price.",
   "ctx": "ctx: attention data from each open model's config.json (params.json for Mistral 5) on Hugging Face, read 2026-12-19. kv_kb = KV-cache KB per context token with a 16-bit cache, counting only layers whose cache grows with context (full/global attention, MLA latents); attn_kflop = thousands of FLOPs per new token per context token in prompt processing (QK + AV of those layers). Sliding-window, linear-attention and Mamba layers have a fixed-size state and are left out. Sparse attention (DSA top-k) is assumed not to be used by the local engine, so these are upper bounds for DSA models. null = not derivable from the config.",
-  "gemini_note": "Gemini 4 Argon (AA index 51 under v5.0.2) is left out: it costs the same as Gemini 4 Carbon ($4/$20) and scored lower on every metric shown here. Google's own pricing page could not be read from the build environment; prices are AA's first-party Google prices, which match OpenRouter's."
+  "gemini_note": "Gemini 4 Argon (AA index 51 under v5.0.2) is left out: it costs the same as Gemini 4 Carbon ($4/$20) and scored lower on every metric shown here. Google's own pricing page could not be read from the build environment; prices are AA's first-party Google prices, which match OpenRouter's.",
+  "api_speed": "api_tps: AA's measured output speed in tokens/s at the model's own API, or the median across providers for Nemotron 3.5 Super VL and Gemma 4 26B A4B (read 2026-12-19). Hosted time of a run = output tokens / api_tps, the formula AA uses for its own time per task; it reproduces AA's published minutes for every model that has both. Network latency, queueing and tool time are not included. AA lists no speed for Muse Glimmer 1.5."
  },
  "models": [
   {
@@ -35,6 +36,7 @@
    "aa_index": 62,
    "price_in": 8,
    "price_out": 40,
+   "api_tps": 108.5,
    "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
@@ -65,6 +67,7 @@
    "aa_index": 61,
    "price_in": 8,
    "price_out": 40,
+   "api_tps": 53.8,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gpt-6-3-astra (OpenAI first-party price, read 2026-12-16); released 2026-12-11, replaces GPT-6.2 Astra on AA's leaderboard",
    "bench": {
@@ -95,6 +98,7 @@
    "aa_index": 59,
    "price_in": 3,
    "price_out": 15,
+   "api_tps": 125.8,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemini-4-neon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-18",
    "bench": {
@@ -124,6 +128,7 @@
    "aa_index": 55,
    "price_in": 4,
    "price_out": 20,
+   "api_tps": 86.3,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemini-4-carbon (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-10-28; High is the highest effort AA lists for it",
    "bench": {
@@ -152,6 +157,7 @@
    "open": false,
    "price_in": 1.5,
    "price_out": 7.5,
+   "api_tps": 255.6,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemini-helium (Google first-party price, read 2026-12-19; same price on openrouter.ai/api/v1/models); released 2026-12-18",
    "aa_index": 55,
@@ -182,6 +188,7 @@
    "aa_index": 55,
    "price_in": 4,
    "price_out": 20,
+   "api_tps": 116.8,
    "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
@@ -212,6 +219,7 @@
    "aa_index": 54,
    "price_in": 2,
    "price_out": 10,
+   "api_tps": 63.2,
    "token_multiplier": 1.0,
    "price_source": "https://developers.openai.com/api/docs/pricing (via launch coverage 2026-11-17)",
    "bench": {
@@ -242,6 +250,7 @@
    "aa_index": 52,
    "price_in": 2,
    "price_out": 10,
+   "api_tps": 148.9,
    "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing",
    "bench": {
@@ -272,6 +281,7 @@
    "aa_index": 50,
    "price_in": 1.5,
    "price_out": 7.5,
+   "api_tps": 195.6,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemini-4-hydrogen (Google first-party price, read 2026-12-18; same price on openrouter.ai/api/v1/models); released 2026-11-12",
    "bench": {
@@ -301,6 +311,7 @@
    "aa_index": 34,
    "price_in": 0.1,
    "price_out": 0.5,
+   "api_tps": 257.7,
    "token_multiplier": 1.15,
    "price_source": "https://platform.claude.com/en/docs/about-claude/pricing (prompts <=100K tokens)",
    "bench": {
@@ -327,6 +338,7 @@
    "colibri_note": "Kimi K3 engine, K3.1 Pro listed",
    "price_in": 2.0,
    "price_out": 10.0,
+   "api_tps": 35.4,
    "token_multiplier": 1.0,
    "price_source": "Moonshot API / OpenRouter (computeprices.com, 2026-10-24)",
    "bench": {
@@ -365,6 +377,7 @@
    "colibri": false,
    "price_in": 0.834,
    "price_out": 2.501,
+   "api_tps": 95.9,
    "token_multiplier": 1.0,
    "price_source": "https://www.tencentcloud.com/document/product/1300/78937 (Hy4 preview)",
    "bench": {
@@ -404,6 +417,7 @@
    "colibri_note": "DeepSeek V4.1 Flash engine; the 1214 checkpoint has the same architecture",
    "price_in": 0.3,
    "price_out": 1.2,
+   "api_tps": 233.1,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash (DeepSeek first-party price, read 2026-12-16); MIT weights https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214, AA results 2026-12-15; replaces the 1017 checkpoint (index 32)",
    "bench": {
@@ -442,6 +456,7 @@
    "colibri": true,
    "price_in": 1.4,
    "price_out": 4.4,
+   "api_tps": 93.2,
    "token_multiplier": 1.0,
    "price_source": "OpenRouter (Z.ai); no Intelligence Index v5.1 score on 2026-12-19: AA has not run AutomationBench-AA 1.5 or GDP.pdf v1.1 on it",
    "bench": {
@@ -468,6 +483,7 @@
    "colibri": true,
    "price_in": 0.435,
    "price_out": 0.87,
+   "api_tps": 46.4,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/mimo-v2-6-pro (Xiaomi first-party price, read 2026-12-16)",
    "bench": {
@@ -507,6 +523,7 @@
    "colibri_note": "GLM-5.2/5.3 engine or GGUF",
    "price_in": 0.7,
    "price_out": 2.1,
+   "api_tps": 107.9,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/mistral-large-4 (Mistral first-party price, read 2026-12-16)",
    "bench": {
@@ -547,6 +564,7 @@
    "colibri_note": "dense, Qwen3.6 engine or GGUF",
    "price_in": 0.5,
    "price_out": 3,
+   "api_tps": 68.5,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/qwen3-8-27b (Alibaba first-party price, read 2026-12-16); no Intelligence Index v5.1 score on 2026-12-19: AA has not run AutomationBench-AA 1.5 or GDP.pdf v1.1 on it",
    "bench": {
@@ -573,6 +591,7 @@
    "colibri": false,
    "price_in": 0.15,
    "price_out": 0.5,
+   "api_tps": 358.5,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/nemotron-3-5-super-vl (median provider price, read 2026-12-16)",
    "bench": {
@@ -611,6 +630,7 @@
    "colibri": true,
    "price_in": 0.375,
    "price_out": 2.25,
+   "api_tps": 99.6,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/qwen3-6-35b-a3b (Alibaba first-party price, read 2026-12-19); AA lists it without an index score",
    "bench": {
@@ -634,6 +654,7 @@
    "colibri": false,
    "price_in": 1.0,
    "price_out": 3.0,
+   "api_tps": 337.2,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/amazon-ergo (Amazon Bedrock); released 2026-12-01",
    "bench": {
@@ -672,6 +693,7 @@
    "colibri": false,
    "price_in": 0.28,
    "price_out": 1.13,
+   "api_tps": 151.0,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/ernie-5-5-flash (Baidu first-party price, read 2026-12-16)",
    "bench": {
@@ -711,6 +733,7 @@
    "colibri_note": "GGUF (unsloth)",
    "price_in": 0.3,
    "price_out": 1.0,
+   "api_tps": 133.6,
    "token_multiplier": 1.0,
    "price_source": "Tinker list price; Apache 2.0 weights on Hugging Face",
    "bench": {
@@ -750,6 +773,7 @@
    "colibri_note": "Qwen3.8-Flash-Next engine or GGUF",
    "price_in": 0.06,
    "price_out": 0.36,
+   "api_tps": 98.7,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/qwen4-35b-a3b (Alibaba API); released 2026-12-04. Total params: AA's open-weights list says 35B (matches the model name); the AA model page says 57B.",
    "bench": {
@@ -788,6 +812,7 @@
    "colibri": false,
    "price_in": 0.075,
    "price_out": 0.22,
+   "api_tps": 97.3,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/ling-3-2-flash (InclusionAI first-party price, read 2026-12-16)",
    "bench": {
@@ -828,6 +853,7 @@
    "colibri_note": "no colibri engine (README read 2026-12-18); llama.cpp runs it (ggml-org GGUF, MXFP4 experts)",
    "price_in": 0.21,
    "price_out": 0.6,
+   "api_tps": 213.5,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/mistral-5-0-flash (Mistral first-party price, read 2026-12-18; OpenRouter lists the same price before a 50% launch discount); preview weights released 2026-12-17: https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview; Mistral 5 Ecosystem Open-Weight License: a Model-as-a-Service business or an organization with revenue above $1B needs a commercial license",
    "bench": {
@@ -867,6 +893,7 @@
    "colibri_note": "no colibri engine (README read 2026-12-18); llama.cpp runs it (ggml-org GGUF, MXFP4 experts)",
    "price_in": 0.105,
    "price_out": 0.3,
+   "api_tps": 353.2,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/mistral-5-0-nano (Mistral first-party price, read 2026-12-18; OpenRouter lists the same price before a 50% launch discount); preview weights released 2026-12-17: https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview; Mistral 5 Ecosystem Open-Weight License: a Model-as-a-Service business or an organization with revenue above $1B needs a commercial license",
    "bench": {
@@ -939,6 +966,7 @@
    "colibri_note": "dense; not listed in the colibri README, runs in llama.cpp",
    "price_in": 0.15,
    "price_out": 0.4,
+   "api_tps": 35.0,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemma-4-31b/providers (median of the 9 provider prices AA lists, read 2026-12-19, Google's free tier counted as in AA's own medians; OpenRouter: $0.20/$0.40); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-31B-it (Apache 2.0)",
    "bench": {
@@ -966,6 +994,7 @@
    "colibri_note": "not listed in the colibri README; runs in llama.cpp",
    "price_in": 0.08,
    "price_out": 0.3,
+   "api_tps": 119.4,
    "token_multiplier": 1.0,
    "price_source": "https://artificialanalysis.ai/models/gemma-4-26b-a4b (AA median provider price, read 2026-12-19; OpenRouter: $0.033/$0.12); AA has no Intelligence Index v5.0.2 score for it: FrontierCode-AA 2.0 and Terminal-Bench 4.1 are 0, GDP.pdf was not run; released 2026-04-02; weights https://huggingface.co/google/gemma-4-26B-A4B-it (Apache 2.0)",
    "bench": {
